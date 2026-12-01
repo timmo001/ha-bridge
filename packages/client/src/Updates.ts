@@ -42,6 +42,15 @@ export const UpdateRequest = Schema.Struct({ target: Target });
 
 export type UpdateRequest = typeof UpdateRequest.Type;
 
+// A message Home Assistant shows above an update's release notes, such as
+// a warning not to unplug the device. Home Assistant 2026.12.
+export const ReleaseNotesMessage = Schema.Struct({
+  severity: Schema.Literals(["info", "warning", "error"]),
+  message: Schema.String,
+});
+
+export type ReleaseNotesMessage = typeof ReleaseNotesMessage.Type;
+
 // One update in full.
 export const UpdateDetails = Schema.Struct({
   ...UpdateStatus.fields,
@@ -50,6 +59,8 @@ export const UpdateDetails = Schema.Struct({
   integration: Schema.NullOr(Schema.String),
   // Markdown, for entities that support release notes and have some.
   release_notes: Schema.NullOr(Schema.String),
+  // Empty before Home Assistant 2026.12, and when there is nothing to say.
+  release_notes_messages: Schema.Array(ReleaseNotesMessage),
 });
 
 export type UpdateDetails = typeof UpdateDetails.Type;

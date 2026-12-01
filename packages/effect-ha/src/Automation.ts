@@ -65,10 +65,22 @@ export const ConditionUpdate = Schema.Union([
 
 export type ConditionUpdate = typeof ConditionUpdate.Type;
 
+// One field Home Assistant rejected. `path` is inside that part, such as
+// `[0, "entity_id"]` for the first trigger. Home Assistant 2026.12 sends
+// every field; older versions only send `error`.
+const ConfigFieldError = Schema.Struct({
+  message: Schema.String,
+  path: Schema.Array(Schema.Union([Schema.String, Schema.Int])),
+});
+
 // `validate_config`: each part sent, and whether Home Assistant accepts it.
 export const ConfigCheck = Schema.Record(
   Schema.String,
-  Schema.Struct({ valid: Schema.Boolean, error: Schema.NullOr(Schema.String) }),
+  Schema.Struct({
+    valid: Schema.Boolean,
+    error: Schema.NullOr(Schema.String),
+    errors: Schema.optionalKey(Schema.Array(ConfigFieldError)),
+  }),
 );
 
 export type ConfigCheck = typeof ConfigCheck.Type;

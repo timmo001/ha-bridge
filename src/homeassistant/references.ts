@@ -1,5 +1,9 @@
 import { Predicate, type Schema } from "effect";
-import type { ConfigDomain, ConfigItem } from "@timmo001/effect-ha";
+import type {
+  ConfigCheck,
+  ConfigDomain,
+  ConfigItem,
+} from "@timmo001/effect-ha";
 import type {
   ConfigPart,
   ConfigValidation,
@@ -17,6 +21,46 @@ export const configPartNames: ReadonlyArray<Part> = [
   "conditions",
   "actions",
 ];
+
+// `[0, "entity_id"]` becomes `[0].entity_id`.
+const validationPath = (path: ReadonlyArray<string | number>) =>
+  path.reduce<string>(
+    (text, segment) =>
+      Predicate.isNumber(segment)
+        ? `${text}[${segment}]`
+        : text === ""
+          ? segment
+          : `${text}.${segment}`,
+    "",
+  );
+
+// Home Assistant's verdict for each part, one entry per rejected field.
+// Older Core sends only `error`, which is its sentence for the first problem.
+export const configCheckErrors = (
+  checked: ConfigCheck,
+): ConfigValidation["errors"] =>
+  configPartNames.flatMap((part) => {
+    const result = checked[part];
+
+    if (result === undefined || result.valid) {
+      return [];
+    }
+
+    const detailed = result.errors ?? [];
+
+    if (detailed.length === 0) {
+      return [{ part, message: result.error ?? "invalid" }];
+    }
+
+    return detailed.map((error) => {
+      const path = validationPath(error.path);
+
+      return {
+        part,
+        message: path === "" ? error.message : `${path}: ${error.message}`,
+      };
+    });
+  });
 
 // The parts `validate_config` checks, taking the singular keys older configs
 // use, and the ones Home Assistant would refuse to load without. A

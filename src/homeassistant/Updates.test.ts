@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { Effect, Layer, Redacted, Stream } from "effect";
+import { Effect, Layer, Redacted, Schema, Stream } from "effect";
 import { FetchHttpClient } from "effect/http";
 import {
   HomeAssistantError,
@@ -24,7 +24,7 @@ const firmware: EntityUpdate = {
 };
 
 const session = (
-  notes: Effect.Effect<string | null, HomeAssistantError>,
+  notes: Effect.Effect<Schema.Json | null, HomeAssistantError>,
 ): HomeAssistantSession => ({
   request: (command) => {
     if (command.type === "config/entity_registry/get") {
@@ -45,7 +45,7 @@ const session = (
 });
 
 const homeAssistant = (
-  notes: Effect.Effect<string | null, HomeAssistantError>,
+  notes: Effect.Effect<Schema.Json | null, HomeAssistantError>,
 ): HomeAssistantService => ({
   getEntities: () => Effect.succeed([firmware]),
   watchEntities: () => Stream.die("unused"),
@@ -70,7 +70,7 @@ const homeAssistant = (
   currentUser: Effect.die("unused"),
 });
 
-const runGet = (notes: Effect.Effect<string | null, HomeAssistantError>) =>
+const runGet = (notes: Effect.Effect<Schema.Json | null, HomeAssistantError>) =>
   Effect.runPromise(
     Effect.gen(function* () {
       const updates = yield* Updates;
@@ -116,6 +116,7 @@ describe("Updates.get", () => {
     expect(details.installed_version).toBe("1.0.0");
     expect(details.integration).toBe("esphome");
     expect(details.release_notes).toBeNull();
+    expect(details.release_notes_messages).toEqual([]);
     expect(details.features).toEqual(["release_notes"]);
   });
 
@@ -123,5 +124,28 @@ describe("Updates.get", () => {
     const details = await runGet(Effect.succeed("Fixed the kitchen."));
 
     expect(details.release_notes).toBe("Fixed the kitchen.");
+    expect(details.release_notes_messages).toEqual([]);
+  });
+
+  test("returns the messages Home Assistant 2026.12 sends with the notes", async () => {
+    const details = await runGet(
+      Effect.succeed({
+        release_notes: "Fixed the kitchen.",
+        messages: [
+          {
+            severity: "warning",
+            message: "Do not unplug the device while it updates.",
+          },
+        ],
+      }),
+    );
+
+    expect(details.release_notes).toBe("Fixed the kitchen.");
+    expect(details.release_notes_messages).toEqual([
+      {
+        severity: "warning",
+        message: "Do not unplug the device while it updates.",
+      },
+    ]);
   });
 });

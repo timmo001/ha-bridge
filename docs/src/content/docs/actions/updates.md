@@ -16,7 +16,7 @@ update.home_assistant_core_update  Home Assistant Core Update  on  2026.11.0 -> 
 update.esphome_kitchen  Kitchen Firmware  on  2026.9.0 -> 2026.10.0
 ```
 
-`update get` shows one update in full: its title, integration, versions, progress while installing, what it supports and its release notes:
+`update get` shows one update in full: its title, integration, versions, progress while installing, what it supports and its release notes. Home Assistant 2026.12 can also send a message to show above the notes, such as a warning not to unplug the device, and `update get` prints that first:
 
 ```bash
 ha-bridge update get home_assistant_core_update

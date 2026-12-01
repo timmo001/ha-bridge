@@ -9,6 +9,7 @@ import {
   FileSystem,
   Layer,
   Logger,
+  Match,
   Option,
   Predicate,
   Schema,
@@ -3167,6 +3168,19 @@ const updateVersions = (update: UpdateStatus) =>
     ? (update.installed_version ?? "")
     : `${update.installed_version ?? "?"} -> ${update.latest_version}`;
 
+const releaseNotesMessageLine = (
+  message: UpdateDetails["release_notes_messages"][number],
+) => {
+  const label = Match.value(message.severity).pipe(
+    Match.when("warning", () => "Warning"),
+    Match.when("error", () => "Error"),
+    Match.when("info", () => "Info"),
+    Match.exhaustive,
+  );
+
+  return `${label}: ${message.message}`;
+};
+
 const updateDetailLines = (update: UpdateDetails) => {
   const fields: ReadonlyArray<readonly [string, string | null]> = [
     ["Title", update.title],
@@ -3187,6 +3201,9 @@ const updateDetailLines = (update: UpdateDetails) => {
     ...fields.flatMap(([label, value]) =>
       value === null ? [] : [`${label}: ${value}`],
     ),
+    ...(update.release_notes_messages.length === 0
+      ? []
+      : ["", ...update.release_notes_messages.map(releaseNotesMessageLine)]),
     ...(update.release_notes === null
       ? []
       : ["", "Release notes:", update.release_notes]),
@@ -3269,7 +3286,7 @@ const update = domainCommand("update", undefined, "Update actions", [
       }).pipe(withBridge),
   ).pipe(
     Command.withDescription(
-      "Show one update in full, with its integration and release notes",
+      "Show one update in full, with its integration, release notes and any message Home Assistant shows with them",
     ),
   ),
   Command.make(

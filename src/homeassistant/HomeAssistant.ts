@@ -88,7 +88,7 @@ import {
 } from "./logbook.js";
 import { exactlyOne, resolveTarget, valuesOf } from "./target.js";
 import {
-  configPartNames,
+  configCheckErrors,
   configParts,
   configReferences,
   unknownReferences,
@@ -1055,13 +1055,7 @@ export class HomeAssistant extends Context.Service<
                   ? "a script needs a sequence"
                   : `an automation needs ${part}`,
             })),
-            ...configPartNames.flatMap((part) => {
-              const result = checked[part];
-
-              return result === undefined || result.valid
-                ? []
-                : [{ part, message: result.error ?? "invalid" }];
-            }),
+            ...configCheckErrors(checked),
           ];
 
           return {
