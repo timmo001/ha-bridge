@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  configCheckErrors,
   configParts,
   configReferences,
   unknownReferences,
@@ -87,5 +88,34 @@ describe("configParts", () => {
       present: { actions: [] },
       missing: [],
     });
+  });
+});
+
+describe("configCheckErrors", () => {
+  test("keeps the sentence older Core sends for the first problem", () => {
+    expect(
+      configCheckErrors({
+        triggers: { valid: true, error: null },
+        actions: { valid: false, error: "extra keys not allowed" },
+      }),
+    ).toEqual([{ part: "actions", message: "extra keys not allowed" }]);
+  });
+
+  test("lists each field Home Assistant 2026.12 rejects", () => {
+    expect(
+      configCheckErrors({
+        actions: {
+          valid: false,
+          error: "first problem",
+          errors: [
+            { message: "expected a duration", path: [2, "delay"] },
+            { message: "unknown action", path: [] },
+          ],
+        },
+      }),
+    ).toEqual([
+      { part: "actions", message: "[2].delay: expected a duration" },
+      { part: "actions", message: "unknown action" },
+    ]);
   });
 });

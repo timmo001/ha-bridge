@@ -390,7 +390,7 @@ export const agentTools: ReadonlyArray<AgentTool> = [
   tool({
     name: "get_update",
     description:
-      "Read one update entity in full, with its integration and release notes.",
+      "Read one update entity in full, with its integration, release notes and any message Home Assistant shows with them.",
     access: "read",
     input: UpdateRequest,
     output: UpdateDetails,

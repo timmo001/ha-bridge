@@ -58,7 +58,7 @@ INHERITED FLAGS
 
 ```text
 DESCRIPTION
-  Show one update in full, with its integration and release notes
+  Show one update in full, with its integration, release notes and any message Home Assistant shows with them
 
 USAGE
   ha-bridge update get [flags] [<entity_id...>]

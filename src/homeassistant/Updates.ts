@@ -12,6 +12,7 @@ import {
 import {
   type CheckUpdatesRequest,
   type EntityUpdate,
+  ReleaseNotesMessage,
   TargetError,
   type UpdateDetails,
   type UpdateRequest,
@@ -45,9 +46,39 @@ const decodeRegistryEntry = Schema.decodeUnknownEffect(
   Schema.Struct({ platform: Schema.String }),
 );
 
-const decodeReleaseNotes = Schema.decodeUnknownEffect(
+// Core before 2026.12 answers with the Markdown, or null. 2026.12 answers
+// with that Markdown and the messages shown above it.
+const decodeCurrentReleaseNotes = Schema.decodeUnknownEffect(
+  Schema.Struct({
+    release_notes: Schema.NullOr(Schema.String),
+    messages: Schema.Array(ReleaseNotesMessage),
+  }),
+);
+
+const decodeLegacyReleaseNotes = Schema.decodeUnknownEffect(
   Schema.NullOr(Schema.String),
 );
+
+const noReleaseNotes = {
+  release_notes: null,
+  release_notes_messages: [],
+} as const;
+
+const readReleaseNotes = (result: Schema.Json | null) =>
+  decodeCurrentReleaseNotes(result).pipe(
+    Effect.map((notes) => ({
+      release_notes: notes.release_notes,
+      release_notes_messages: notes.messages,
+    })),
+    Effect.catch(() =>
+      decodeLegacyReleaseNotes(result).pipe(
+        Effect.map((release_notes) => ({
+          ...noReleaseNotes,
+          release_notes,
+        })),
+      ),
+    ),
+  );
 
 const decodeComponents = Schema.decodeUnknownEffect(
   Schema.Struct({ components: Schema.Array(Schema.String) }),
@@ -137,7 +168,7 @@ export class Updates extends Context.Service<Updates, UpdatesService>()(
         status: UpdateStatus,
       ) {
         if (!status.features.includes("release_notes")) {
-          return null;
+          return noReleaseNotes;
         }
 
         const current = yield* homeAssistant.session;
@@ -152,17 +183,17 @@ export class Updates extends Context.Service<Updates, UpdatesService>()(
             entity_id: status.entity_id,
           })
           .pipe(
-            Effect.catchTag("HomeAssistantError", (error) =>
-              Effect.logDebug(
-                `No release notes for ${status.entity_id}`,
-                error.message,
-              ).pipe(Effect.as(null)),
-            ),
-            Effect.flatMap((result) =>
-              decodeReleaseNotes(result).pipe(
-                Effect.mapError(decodeFailure("release notes")),
-              ),
-            ),
+            Effect.matchEffect({
+              onFailure: (error) =>
+                Effect.logDebug(
+                  `No release notes for ${status.entity_id}`,
+                  error.message,
+                ).pipe(Effect.as(noReleaseNotes)),
+              onSuccess: (result) =>
+                readReleaseNotes(result).pipe(
+                  Effect.mapError(decodeFailure("release notes")),
+                ),
+            }),
           );
       });
 
@@ -186,7 +217,8 @@ export class Updates extends Context.Service<Updates, UpdatesService>()(
         return {
           ...status,
           integration: platform,
-          release_notes: notes,
+          release_notes: notes.release_notes,
+          release_notes_messages: notes.release_notes_messages,
         } satisfies UpdateDetails;
       });
 
@@ -202,7 +234,8 @@ export class Updates extends Context.Service<Updates, UpdatesService>()(
       });
 
       // Core's proxy refuses `supervisor/api` from an app, which asks the
-      // Supervisor itself.
+      // Supervisor itself. Core 2026.12 also refuses it from anyone who
+      // isn't an admin; `check` only gets here after that check.
       const refreshSupervisor =
         supervisor.direct === true
           ? refreshSupervisorUpdates(supervisor).pipe(

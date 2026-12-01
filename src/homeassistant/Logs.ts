@@ -558,7 +558,8 @@ export class HomeAssistantLogs extends Context.Service<
       }).pipe(Effect.withSpan("HomeAssistantLogs.getLogBoots"));
 
       // Core's proxy refuses `supervisor/api` from an app, which asks the
-      // Supervisor itself.
+      // Supervisor itself. Core 2026.12 also refuses it from anyone who
+      // isn't an admin; `getLogApps` checks that before calling this.
       const listApps =
         supervisor.direct === true
           ? supervisorApi(supervisor, "addons").pipe(
