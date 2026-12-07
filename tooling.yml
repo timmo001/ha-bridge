@@ -1,8 +1,9 @@
 ---
-# Tool releases ha-bridge was last reviewed against. The tooling-drift tool
-# (mise run tooling:status / tooling:publish) compares each with the latest
-# release and opens a draft pull request for review when it moves; its README
-# documents this file.
+# Tool releases ha-bridge was last reviewed against, which Upkeep's drift job
+# compares with each tool's latest release, and the sources it keeps up with
+# beyond releases, which Upkeep's sources job watches: Home Assistant's
+# contributors blog, WebSocket and REST API docs, home-assistant-js-websocket
+# and the frontend's entity naming.
 assignee: timmo001
 dispatch:
   - ci.yml
@@ -11,3 +12,34 @@ tools:
   - repo: home-assistant/core
     reviewed: 2026.12.0
     review: Run mise run drift:core against a Core checkout at the new tag and adapt effect-ha for new, removed or changed actions, then save the snapshot with --update. Check the WebSocket client and entity config editing in src/homeassistant against the release notes.
+sources:
+  - name: Home Assistant developer blog
+    links:
+      - https://contributors.home-assistant.io/blog/rss.xml
+    look:
+      - WebSocket, REST and auth changes that packages/effect-ha speaks (the auth handshake, call_service and return_response, subscribe_events, get_states, render_template, the registry commands and their *_registry_updated events, history, logbook, system_log, supervisor/api and the /api/hassio proxy)
+      - Action, trigger, condition and target changes that drift:core can't see from services.yaml, such as renamed or deprecated fields, new target keys or exclude, which the CLI and the Action builders in packages/effect-ha/src/Action.ts need to follow
+      - Entity and device naming or registry changes, such as child devices or list_for_display keys, that packages/effect-ha/src/naming.ts relies on
+  - name: Home Assistant WebSocket API
+    links:
+      - https://contributors.home-assistant.io/core/internals/websocket-api/
+    look:
+      - Changed message shapes, error codes or supported_features (coalesce_messages, which the reader in packages/effect-ha/src/Connection.ts must split before it's sent) that Connection.ts decodes or sends
+      - Commands listed there that HomeAssistantCommand or HomeAssistantSubscription doesn't cover yet, such as subscribe_entities, get_triggers_for_target or the expose_entity commands, and changes to the ones it does
+  - name: Home Assistant REST API
+    links:
+      - https://contributors.home-assistant.io/core/internals/rest-api/
+    look:
+      - Changes to the endpoints packages/effect-ha/src/Rest.ts and Camera.ts call, such as /api/camera_proxy, and to bearer-token auth
+  - name: home-assistant-js-websocket
+    links:
+      - https://github.com/home-assistant/home-assistant-js-websocket
+    look:
+      - Protocol features worth porting into packages/effect-ha without adding it as a dependency, such as ping keepalive, reconnect and resubscribe, subscribe_entities with its compressed diffs, and coalesced messages
+  - name: Home Assistant frontend entity naming
+    links:
+      - https://raw.githubusercontent.com/home-assistant/frontend/dev/src/common/entity/compute_entity_name_display.ts
+      - https://raw.githubusercontent.com/home-assistant/frontend/dev/src/common/entity/compute_device_name.ts
+    follow: page
+    look:
+      - Changes to how the frontend builds entity and device display names, which packages/effect-ha/src/naming.ts mirrors so ha-bridge names things as the user sees them
