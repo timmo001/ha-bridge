@@ -24,7 +24,8 @@ sources:
     links:
       - https://contributors.home-assistant.io/core/internals/websocket-api/
     look:
-      - Changed message shapes, error codes or supported_features (coalesce_messages, which the reader in packages/effect-ha/src/Connection.ts must split before it's sent) that Connection.ts decodes or sends
+      - Changed message shapes, error codes (and their translation_* fields, which ResultMessage in packages/effect-ha/src/Connection.ts drops), ping/pong, or supported_features (coalesce_messages, which Connection.ts must split before it's sent) that Connection.ts decodes or sends
+      - The list_for_display keys and next_name_part values that packages/effect-ha/src/naming.ts reads or infers
       - Commands listed there that HomeAssistantCommand or HomeAssistantSubscription doesn't cover yet, such as subscribe_entities, get_triggers_for_target or the expose_entity commands, and changes to the ones it does
   - name: Home Assistant REST API
     links:
@@ -42,4 +43,4 @@ sources:
       - https://raw.githubusercontent.com/home-assistant/frontend/dev/src/common/entity/compute_device_name.ts
     follow: page
     look:
-      - Changes to how the frontend builds entity and device display names, which packages/effect-ha/src/naming.ts mirrors so ha-bridge names things as the user sees them
+      - Changes to how the frontend builds entity and device display names (computeEntityEntryNameParts and its next_name_part rules), which packages/effect-ha/src/naming.ts mirrors so ha-bridge names things as the user sees them
