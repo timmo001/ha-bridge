@@ -15,7 +15,7 @@ compatibility: Requires the Home Assistant core and frontend checkouts beside ha
 - `Action.ts`: the `Action` schema (automation shape) and per-domain builders. `callAction` splits `action` into `domain` and `service` for `call_service`.
 - `Entity.ts`, `Event.ts`, `HomeAssistantConfig.ts`, `Calendar.ts`: schemas and decoders for what ha-bridge reads.
 - `Camera.ts`: REST, not WebSocket. `/api/camera_proxy/<entity_id>` with a bearer token.
-- `naming.ts`: display names from the registries, ported from the frontend's `compute_entity_name.ts` and `strip_prefix_from_entity_name.ts`. Keep it in step with those files.
+- `naming.ts`: display names from the registries, ported from the frontend's `src/common/entity/compute_entity_name_display.ts` (`computeEntityEntryNameParts`) and `compute_device_name.ts`. Keep it in step with those files.
 
 The bridge's `src/homeassistant/HomeAssistant.ts` drives the session: it subscribes to `state_changed` and the entity and device registry events before calling `get_states` so no change is lost, caches every state, fetches the registries for naming on a best-effort basis (again 500 ms after registry events stop) and reconnects after 5 seconds.
 
