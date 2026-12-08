@@ -35,8 +35,10 @@ sources:
   - name: home-assistant-js-websocket
     links:
       - https://github.com/home-assistant/home-assistant-js-websocket
+      - https://github.com/home-assistant/home-assistant-js-websocket/releases
     look:
       - Protocol features worth porting into packages/effect-ha without adding it as a dependency, such as ping keepalive, reconnect and resubscribe, subscribe_entities with its compressed diffs, and coalesced messages
+      - Fixes in lib/connection.ts and lib/socket.ts for hangs, leaks and stalls around the auth handshake, reconnect and command ids (connect timeouts, reused ids after a reconnect, late events after unsubscribe) that Connection.ts and runSession in src/homeassistant/HomeAssistant.ts could share
   - name: Home Assistant frontend entity naming
     links:
       - https://raw.githubusercontent.com/home-assistant/frontend/dev/src/common/entity/compute_entity_name_display.ts
