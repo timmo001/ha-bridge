@@ -37,8 +37,8 @@ sources:
       - https://github.com/home-assistant/home-assistant-js-websocket
       - https://github.com/home-assistant/home-assistant-js-websocket/releases
     look:
-      - Protocol features worth porting into packages/effect-ha without adding it as a dependency, such as ping keepalive (lib/connection.ts only exposes ping(), check whether it ever calls it itself), reconnect and resubscribe, subscribe_entities with its compressed diffs (lib/states.ts), and coalesced messages (supported_features in lib/messages.ts)
-      - Fixes in lib/connection.ts and lib/socket.ts for hangs, leaks and stalls around the auth handshake, reconnect and command ids (connect timeouts, auth_invalid stopping retries, reused ids after a reconnect, late events after unsubscribe, subscriptions whose request was interrupted) that Connection.ts and runSession in src/homeassistant/HomeAssistant.ts could share
+      - Protocol features worth porting into packages/effect-ha without adding it as a dependency, such as ping keepalive (at 9.10.0 lib/connection.ts still only exposes ping() and never schedules it, so look for a heartbeat or a pong timeout being added), reconnect and resubscribe, subscribe_entities with its compressed diffs and batchUpdates (lib/states.ts), and coalesced messages (supported_features, sent with id 1, in lib/messages.ts and lib/socket.ts)
+      - Fixes in lib/connection.ts and lib/socket.ts for hangs, leaks and stalls around the auth handshake, reconnect and command ids (the connect timeout, which stops at the open event so the auth exchange after it is unbounded in both libraries, auth_invalid stopping retries, reused ids after a reconnect, an event for an unknown subscription id now being unsubscribed, subscriptions whose request was interrupted) that Connection.ts and runSession in src/homeassistant/HomeAssistant.ts could share
   - name: Home Assistant frontend entity naming
     links:
       - https://raw.githubusercontent.com/home-assistant/frontend/dev/src/common/entity/compute_entity_name_display.ts
