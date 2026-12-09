@@ -20,6 +20,7 @@ sources:
       - WebSocket, REST and auth changes that packages/effect-ha speaks (the auth handshake, call_service and return_response, subscribe_events, get_states, render_template, the registry commands and their *_registry_updated events and serialization, such as the config_entry_id fields that replace config_entries on devices, history, logbook, system_log, supervisor/api and the /api/hassio proxy)
       - Action, trigger, condition and target changes that drift:core can't see from services.yaml, such as renamed or deprecated fields, new target keys or exclude, which the CLI and the Action builders in packages/effect-ha/src/Action.ts need to follow
       - Entity and device naming or registry changes, such as child devices or list_for_display keys, that packages/effect-ha/src/naming.ts relies on
+      - Posts in the apps category only matter where they change how an app reaches Core or the Supervisor API (the SUPERVISOR_TOKEN and http://supervisor/core, which Config.ts uses as the app's URL, and the /api/hassio proxy), which ha-bridge uses when it runs as a Home Assistant app. Ingress headers, default capabilities and the multicast plugin don't touch it, because it serves a Unix socket and no web page
   - name: Home Assistant WebSocket API
     links:
       - https://contributors.home-assistant.io/core/internals/websocket-api/
