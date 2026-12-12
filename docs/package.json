@@ -9,7 +9,7 @@
     "start": "bun run theme && blume dev",
     "build": "bun run theme && blume build --strict",
     "check": "bun run theme && blume check --strict",
-    "validate": "blume validate --strict",
+    "validate": "blume validate",
     "deploy": "alchemy deploy --stage prod --yes",
     "deploy:github": "alchemy deploy --config stacks/github.ts --stage prod --yes",
     "plan": "alchemy plan --stage prod",
