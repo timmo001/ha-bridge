@@ -33,4 +33,4 @@ jobs:
       generated-paths: |-
         docs/src/content/docs/commands
         docs/commands-sidebar.json
-      extra-checks: cd docs && bun run --parallel --no-exit-on-error check validate
+      extra-checks: cd docs && GITHUB_TOKEN=${{ github.token }} bun run --parallel --no-exit-on-error check validate
