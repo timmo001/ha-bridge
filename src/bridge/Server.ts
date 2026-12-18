@@ -33,9 +33,7 @@ const Handlers = BridgeRpcs.toLayer(
       GetEntities: (request) => homeAssistant.getEntities(request),
       WatchEntities: (request) => homeAssistant.watchEntities(request),
       CallAction: (action) =>
-        steps
-          .forget(action.action)
-          .pipe(Effect.andThen(homeAssistant.callAction(action))),
+        steps.perform(action.action, homeAssistant.callAction(action)),
       Step: (request) => steps.step(request),
       GetConfig: () => homeAssistant.getConfig,
       CameraSnapshot: ({ target }) => homeAssistant.cameraSnapshot(target),
