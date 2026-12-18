@@ -20,9 +20,13 @@ export interface StepsService {
     ReadonlyArray<StepResult>,
     HomeAssistantError | TargetError
   >;
-  // Drops what earlier steps set in the action's domain, so a stop, an open
-  // or an exact value makes the next step start from the reported value.
-  readonly forget: (action: string) => Effect.Effect<void>;
+  // Drops what earlier steps set in the action's domain, then runs `call`.
+  // Neither happens while a step is in flight: that step already chose its
+  // value, and sending it afterwards would undo this action and be remembered.
+  readonly perform: <A, E, R>(
+    action: string,
+    call: Effect.Effect<A, E, R>,
+  ) => Effect.Effect<A, E, R>;
 }
 
 // Entities that can't report a value right now are skipped, so one offline
@@ -40,8 +44,9 @@ export class Steps extends Context.Service<Steps, StepsService>()("Steps") {
     Effect.gen(function* () {
       const homeAssistant = yield* HomeAssistant;
       const remembered = new Map<string, Remembered>();
-      // One step at a time, so quick steps read each other's values and
-      // reach Home Assistant in order.
+      // One step or other action at a time. A step chooses its value before
+      // Home Assistant answers, so an absolute set has to wait for that send
+      // and then drop it; otherwise the step is applied last and remembered.
       const lock = yield* Semaphore.make(1);
 
       const temperatureStep = homeAssistant.getConfig.pipe(
@@ -127,7 +132,7 @@ export class Steps extends Context.Service<Steps, StepsService>()("Steps") {
         );
       }, Semaphore.withPermit(lock));
 
-      const forget = (action: string) =>
+      const clearMemory = (action: string) =>
         Effect.sync(() => {
           const [domain = ""] = action.split(".");
 
@@ -138,7 +143,13 @@ export class Steps extends Context.Service<Steps, StepsService>()("Steps") {
           }
         });
 
-      return Steps.of({ step, forget });
+      const perform = <A, E, R>(action: string, call: Effect.Effect<A, E, R>) =>
+        clearMemory(action).pipe(
+          Effect.andThen(call),
+          Semaphore.withPermit(lock),
+        );
+
+      return Steps.of({ step, perform });
     }),
   );
 }
