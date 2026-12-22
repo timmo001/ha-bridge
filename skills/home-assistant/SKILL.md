@@ -91,6 +91,18 @@ conditions:
 - Only automations in `automations.yaml` and scripts in `scripts.yaml` can be changed this way. Ones in `configuration.yaml` or packages have to be edited in their files.
 - When an automation picks between two sets of actions, use `if`, `then` and `else` rather than `choose`, as it's easier to read. Keep `choose` for three or more.
 
+## Check what a change touches
+
+Homes with the Spook integration can offer its tools over MCP (a `spook` Code Mode namespace, with names such as `spook__find_usages`). When you have them, check every change to a home with them, small ones included. They know what else depends on a thing, which one config on its own doesn't show.
+
+1. **Before proposing,** find what depends on each thing the change alters: `find_usages` for an entity, script, helper, label or area, `xray_impact` for a device or for removing a device or entity, and `rename_impact` for a rename. Read the automations and scripts it lists that the change could affect, and run `list_ghosts` for a baseline.
+2. **On the draft,** run `check_draft` with the whole new automation, script, scene or card, beside ha-bridge's validate. It finds entities that don't exist, states an entity is never in and outdated syntax. Fix what it finds in the parts you wrote, and mention the rest rather than changing it.
+3. **After applying,** run `list_ghosts` again and compare it with the baseline. A new entry that names something you changed is a reference the change broke. `diagnose_automation` explains an automation that doesn't run when it should; stopping at its conditions is normal for one waiting for a date or time.
+
+Say in the proposal what depends on the change and what the checks found, in a line or two. Spook's tools that save, replace or delete don't stand in for the user's approval: propose the change first, the same as with ha-bridge.
+
+Without Spook, search the automations, scripts and dashboards for the entity yourself, and say what you couldn't check.
+
 ## Labels, categories and areas
 
 An automation, script, helper or device you add or change isn't finished until it's organised: labels and areas make it something triggers, actions, dashboards and searches can target, and categories keep the settings lists readable. The `ha-bridge-cli` skill has the commands.
