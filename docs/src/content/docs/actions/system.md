@@ -72,7 +72,7 @@ ha-bridge recorder history "2026-10-01 00:00" climate.hallway --end "2026-10-02 
 {"history":{"climate.hallway":[{"start":"2026-09-30T23:00:00+00:00","end":"2026-10-01T06:30:00+00:00","state":"off"},{"start":"2026-10-01T06:30:00+00:00","end":"2026-10-01T23:00:00+00:00","state":"heat"}]}}
 ```
 
-Home Assistant refuses an entity with more than 1000 changes in the window. `--allow-truncation` keeps its first 1000 instead and lists it under `truncated`. For attributes, or entities beyond the recorder's own, use [`history get`](/using/history).
+Home Assistant refuses an entity with more than 1000 changes in the window. `--allow-truncation` keeps its first 1000 instead and lists it under `truncated`. For attributes, or entities beyond the recorder's own, use [`history get --attributes`](/using/history).
 
 ## Themes
 

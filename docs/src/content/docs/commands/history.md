@@ -39,7 +39,8 @@ FLAGS
   --end string               End, as an ISO time or a duration before now; now when left out
   --json                     Print JSON
   --domain string            Only entities in this domain, such as light
-  --no-attributes            Leave out attributes
+  --limit integer            Most states to print for each entity, newest kept (default: 1000)
+  --attributes               Include attributes in --json
   --all-changes              Include changes to attributes only, for entities that leave them out by default
   --entity string            Entity ID or name; repeat for more
   --device string            Device ID or name; repeat for more

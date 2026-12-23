@@ -50,8 +50,9 @@ Calls fail straight away when the bridge isn't running, rather than waiting for 
 | `RenderTemplate({ template, variables?, strict?, timeout? })` | The template's first render, as `result` and any `warnings`. Fails with `HomeAssistantError` on a render error |
 | `WatchTemplate({ template, variables?, strict?, timeout? })` | A `Stream` of renders, each `{ result }` or `{ error, level }`, as what the template reads changes. It renders again after reconnects |
 | `WatchEvents({ event_type? })` and `FireEvent({ event_type, event_data? })` | A `Stream` of events, following reconnects; firing needs an admin token |
-| `GetHistory({ target, start_time, end_time?, no_attributes?, all_changes? })` | Each entity's recorded states, keyed by entity ID, with ISO times |
-| `GetLogbook({ target?, start_time, end_time? })` and `WatchLogbook({ target? })` | Logbook entries, or a `Stream` of new ones |
+| `GetHistory({ target, start_time, end_time?, attributes?, all_changes?, limit? })` | `states`, each entity's newest recorded states (1,000 unless `limit` says otherwise), keyed by entity ID, with ISO times, and `truncated` when older ones were left out |
+| `GetLogbook({ target?, start_time, end_time?, limit? })` | `entries`, the newest logbook entries (1,000 unless `limit` says otherwise), and `truncated` when older ones were left out |
+| `WatchLogbook({ target? })` | A `Stream` of new logbook entries |
 | `WatchTrigger({ trigger, variables? })` | A `Stream` of trigger firings, with their variables and context |
 | `TestCondition({ condition, variables? })` and `WatchCondition({ condition })` | Whether the condition passes, or a `Stream` of each change |
 

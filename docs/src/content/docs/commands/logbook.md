@@ -39,6 +39,7 @@ FLAGS
   --end string               End, as an ISO time or a duration before now; now when left out
   --json                     Print JSON
   --domain string            Only entities in this domain, such as light
+  --limit integer            Most entries to print, newest kept (default: 1000)
   --entity string            Entity ID or name; repeat for more
   --device string            Device ID or name; repeat for more
   --area string              Area ID or name; repeat for more
