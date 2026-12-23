@@ -4053,6 +4053,16 @@ const timeRangeConfig = {
   ),
 };
 
+const limitFlag = (description: string) =>
+  Flag.Int("limit").pipe(
+    Flag.withDescription(`${description} (default: 1000)`),
+    Flag.filter(
+      (limit) => limit > 0,
+      () => "a number above 0",
+    ),
+    Flag.withDefault(1000),
+  );
+
 const parseTimeRange = (input: {
   readonly start: string;
   readonly end: Option.Option<string>;
@@ -4084,8 +4094,9 @@ const historyCommand = domainCommand(
       {
         ...timeRangeConfig,
         domain: domainFilterFlag,
-        noAttributes: Flag.Boolean("no-attributes").pipe(
-          Flag.withDescription("Leave out attributes"),
+        limit: limitFlag("Most states to print for each entity, newest kept"),
+        attributes: Flag.Boolean("attributes").pipe(
+          Flag.withDescription("Include attributes in --json"),
           Flag.withDefault(false),
         ),
         allChanges: Flag.Boolean("all-changes").pipe(
@@ -4107,13 +4118,15 @@ const historyCommand = domainCommand(
           const range = yield* parseTimeRange(input);
           const client = yield* BridgeClient;
 
-          const history = yield* client
+          const { states: history, truncated } = yield* client
             .GetHistory({
               target,
               domain: Option.getOrUndefined(input.domain),
               ...range,
-              no_attributes: input.noAttributes,
+              // Only JSON prints them.
+              attributes: input.attributes && input.json,
               all_changes: input.allChanges,
+              limit: input.limit,
             })
             .pipe(
               Effect.catchTags({
@@ -4122,6 +4135,14 @@ const historyCommand = domainCommand(
                 TargetError: (error) => failWith(error.message),
               }),
             );
+
+          yield* Effect.forEach(
+            Object.entries(truncated?.complete_from ?? {}),
+            ([entityId, from]) =>
+              Console.error(
+                `${entityId}: older states left out, complete from ${from}; use --limit for more`,
+              ),
+          );
 
           if (input.json) {
             return yield* Console.log(JSON.stringify(history));
@@ -4149,6 +4170,7 @@ const logbook = domainCommand("logbook", undefined, "Logbook actions", [
     {
       ...timeRangeConfig,
       domain: domainFilterFlag,
+      limit: limitFlag("Most entries to print, newest kept"),
       target: targetConfig(undefined),
     },
     (input) =>
@@ -4156,11 +4178,12 @@ const logbook = domainCommand("logbook", undefined, "Logbook actions", [
         const range = yield* parseTimeRange(input);
         const client = yield* BridgeClient;
 
-        const entries = yield* client
+        const { entries, truncated } = yield* client
           .GetLogbook({
             target: optionalTarget(toTarget(undefined, input.target)),
             domain: Option.getOrUndefined(input.domain),
             ...range,
+            limit: input.limit,
           })
           .pipe(
             Effect.catchTags({
@@ -4169,6 +4192,12 @@ const logbook = domainCommand("logbook", undefined, "Logbook actions", [
               TargetError: (error) => failWith(error.message),
             }),
           );
+
+        if (truncated !== undefined) {
+          yield* Console.error(
+            `Older entries left out, complete from ${truncated.complete_from}; use --limit for more`,
+          );
+        }
 
         yield* input.json
           ? Console.log(JSON.stringify(entries))

@@ -13,7 +13,6 @@ import {
   TemplateUpdate,
   FireEventRequest,
   HomeAssistantEvent,
-  History,
   LogbookEntry,
   ConditionRequest,
   ConditionResult,
@@ -37,7 +36,9 @@ import {
 } from "./EntityConfig.js";
 import {
   HistoryRequest,
+  HistoryResult,
   LogbookRequest,
+  LogbookResult,
   WatchLogbookRequest,
 } from "./History.js";
 import {
@@ -154,12 +155,12 @@ export class BridgeRpcs extends RpcGroup.make(
   // Each entity's recorded states, keyed by entity ID.
   Rpc.make("GetHistory", {
     payload: HistoryRequest,
-    success: History,
+    success: HistoryResult,
     error: TargetFailure,
   }),
   Rpc.make("GetLogbook", {
     payload: LogbookRequest,
-    success: Schema.Array(LogbookEntry),
+    success: LogbookResult,
     error: TargetFailure,
   }),
   // Each new logbook entry. After a reconnect, it carries on from then.

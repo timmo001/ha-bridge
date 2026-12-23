@@ -5,9 +5,10 @@ import { HomeAssistantError } from "./HomeAssistantError.js";
 const isoTime = (seconds: number) => new Date(seconds * 1000).toISOString();
 
 // A state from `history/history_during_period`, in its compressed form.
-// `lc` is left out when it equals `lu`.
+// `lc` is left out when it equals `lu`, and `s` is null from when the entity
+// was removed.
 const CompressedState = Schema.Struct({
-  s: Schema.String,
+  s: Schema.NullOr(Schema.String),
   a: Schema.optionalKey(Schema.Record(Schema.String, Schema.Json)),
   lc: Schema.optionalKey(Schema.Finite),
   lu: Schema.Finite,
@@ -20,7 +21,7 @@ const decodeHistory = Schema.decodeUnknownEffect(
 // A state an entity had, with ISO times.
 export const HistoryState = Schema.Struct({
   state: Schema.String,
-  // Left out with `no_attributes`.
+  // Left out unless they were asked for.
   attributes: Schema.optional(Schema.Record(Schema.String, Schema.Json)),
   last_changed: Schema.String,
   last_updated: Schema.String,
@@ -33,10 +34,15 @@ export const History = Schema.Record(Schema.String, Schema.Array(HistoryState));
 
 export type History = typeof History.Type;
 
+// A state as Home Assistant recorded it: null from when the entity was removed.
+export interface RecordedState extends Omit<HistoryState, "state"> {
+  readonly state: string | null;
+}
+
 // Reads a `history/history_during_period` result.
 export const historyFrom = (result: Schema.Json | null) =>
   decodeHistory(result).pipe(
-    Effect.map((history): History =>
+    Effect.map((history): Record<string, ReadonlyArray<RecordedState>> =>
       Object.fromEntries(
         Object.entries(history).map(([entityId, states]) => [
           entityId,

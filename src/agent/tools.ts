@@ -9,11 +9,9 @@ import {
   ConditionRequest,
   ConditionResult,
   FireEventRequest,
-  History,
   HomeAssistantConfig,
   HomeAssistantEvent,
   Label,
-  LogbookEntry,
   SystemLogEntry,
   TemplateRender,
 } from "@timmo001/effect-ha";
@@ -39,9 +37,11 @@ import {
   EntityConfigRequest,
   EntityUpdate,
   HistoryRequest,
+  HistoryResult,
   LogApp,
   LogBoots,
   LogbookRequest,
+  LogbookResult,
   LogRequest,
   LogSearchRequest,
   LogSearchResults,
@@ -319,19 +319,19 @@ export const agentTools: ReadonlyArray<AgentTool> = [
   tool({
     name: "get_history",
     description:
-      "Read the state history of a target's entities from an ISO start time.",
+      "Read the state history of a target's entities from an ISO start time. Times are a date, or a date and time such as 2026-10-01T09:30:00+01:00; without an offset they are in Home Assistant's time zone. Keeps each entity's newest 1000 states: when `truncated` is set, older ones were left out, and `complete_from` says from what time each cut entity is complete. For more, raise `limit`, or ask again with `end_time` set to an entity's `complete_from`. States come without attributes unless `attributes` is true. The time an entity was removed for isn't shown.",
     access: "read",
     input: HistoryRequest,
-    output: History,
+    output: HistoryResult,
     run: (input) => withBridge((bridge) => bridge.GetHistory(input)),
   }),
   tool({
     name: "get_logbook",
     description:
-      "Read logbook entries from an ISO start time, for a target or everything.",
+      "Read logbook entries from an ISO start time, for a target, a domain or everything. Times are a date, or a date and time such as 2026-10-01T09:30:00+01:00; without an offset they are in Home Assistant's time zone. Keeps the newest 1000: when `truncated` is set, older ones were left out, and `complete_from` says from what time the answer is complete. For more, raise `limit`, or ask again with `end_time` set to `complete_from`. With a domain, entries that aren't about an entity are left out, and without a target too, so are entries about entities Home Assistant no longer has.",
     access: "read",
     input: LogbookRequest,
-    output: Schema.Array(LogbookEntry),
+    output: LogbookResult,
     run: (input) => withBridge((bridge) => bridge.GetLogbook(input)),
   }),
   tool({

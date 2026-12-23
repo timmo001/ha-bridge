@@ -13,6 +13,8 @@ import {
 } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { Socket } from "effect/socket";
+import type { HomeAssistantError } from "@timmo001/effect-ha";
+import type { TargetError } from "@timmo001/effect-ha-bridge";
 import { BridgeConfig } from "../config/Config.js";
 import { HomeAssistant, templateTimeout } from "./HomeAssistant.js";
 import { HomeAssistantLogs } from "./Logs.js";
@@ -50,6 +52,10 @@ const fillerSnapshot = (kitchenState: string) =>
 const Command = Schema.Struct({
   id: Schema.optionalKey(Schema.Finite),
   type: Schema.String,
+  start_time: Schema.optionalKey(Schema.String),
+  end_time: Schema.optionalKey(Schema.String),
+  entity_ids: Schema.optionalKey(Schema.Array(Schema.String)),
+  no_attributes: Schema.optionalKey(Schema.Boolean),
 });
 
 const decodeCommand = Schema.decodeUnknownSync(Schema.fromJsonString(Command));
@@ -82,6 +88,54 @@ const resultFrame = (
   success: true,
   result,
 });
+
+// What the fake recorder holds for light.kitchen, oldest first, with a null
+// state from when it was removed, and the history and logbook requests it was
+// sent.
+let recorded: ReadonlyArray<{
+  readonly at: string;
+  readonly state: string | null;
+}> = [];
+
+let recorderRequests: Array<Command> = [];
+
+// Keeps the digits below a millisecond, which `Date.parse` drops.
+const epochSeconds = (time: string) =>
+  Date.parse(`${time.slice(0, 19)}Z`) / 1000 + Number(`0${time.slice(19, -1)}`);
+
+// Like Home Assistant, leaves out rows at either end of the range.
+const recordedBetween = ({ start_time = "", end_time = "" }: Command) =>
+  recorded.filter(
+    ({ at }) =>
+      epochSeconds(at) > epochSeconds(start_time) &&
+      epochSeconds(at) < epochSeconds(end_time),
+  );
+
+const historyReply = (message: Command): Schema.Json => {
+  const start = epochSeconds(message.start_time ?? "");
+
+  const attributes: Schema.Json =
+    message.no_attributes === true ? {} : { brightness: 5 };
+
+  const before = recorded.filter(({ at }) => epochSeconds(at) < start).at(-1);
+
+  const states = [
+    ...(before === undefined ? [] : [{ s: before.state, lu: start }]),
+    ...recordedBetween(message).map(({ at, state }) => ({
+      s: state,
+      lu: epochSeconds(at),
+    })),
+  ].map((state) => ({ ...state, a: attributes }));
+
+  return states.length === 0 ? {} : { "light.kitchen": states };
+};
+
+const logbookReply = (message: Command): Schema.Json =>
+  recordedBetween(message).map(({ at, state }) => ({
+    when: epochSeconds(at),
+    entity_id: "light.kitchen",
+    state,
+  }));
 
 class FakeWebSocket implements Socket.WebSocketLike {
   readyState = 0;
@@ -202,7 +256,16 @@ class FakeWebSocket implements Socket.WebSocketLike {
       return;
     }
 
+    if (
+      message.type === "history/history_during_period" ||
+      message.type === "logbook/get_events"
+    ) {
+      recorderRequests.push(message);
+    }
+
     const result = Match.value(message.type).pipe(
+      Match.when("history/history_during_period", () => historyReply(message)),
+      Match.when("logbook/get_events", () => logbookReply(message)),
       Match.when("config/entity_registry/list_for_display", () => ({
         entities: [],
       })),
@@ -406,4 +469,216 @@ describe("HomeAssistant logbook watch", () => {
 
     expect(entities).toEqual(["binary_sensor.door", "light.kitchen"]);
   }, 15_000);
+});
+
+describe("HomeAssistant history and logbook pieces", () => {
+  const read = <A>(
+    rows: typeof recorded,
+    use: (
+      homeAssistant: HomeAssistant["Service"],
+    ) => Effect.Effect<A, HomeAssistantError | TargetError>,
+  ) => {
+    generation = 0;
+    recorded = rows;
+    recorderRequests = [];
+
+    return Effect.runPromise(
+      HomeAssistant.pipe(
+        Effect.flatMap(use),
+        // Until the bridge has connected.
+        Effect.retry({ schedule: Schedule.spaced("10 millis"), times: 200 }),
+        Effect.provide(
+          HomeAssistant.layer.pipe(
+            Layer.provide(configLayer),
+            Layer.provide(FetchHttpClient.layer),
+            Layer.provide(webSocketLayer),
+          ),
+        ),
+      ),
+    );
+  };
+
+  const target = { entity_id: "light.kitchen" };
+
+  const range = {
+    start_time: "2026-01-01T00:00:00Z",
+    end_time: "2026-01-05T00:00:00Z",
+  };
+
+  // The newest history piece starts at 18:00 on the 4th, the next one at 06:00
+  // and the one after at 06:00 on the 3rd. The logbook's start at 23:00, 21:00
+  // and 17:00 on the 4th, and so on.
+  const rows = [
+    { at: "2025-12-20T00:00:00.000Z", state: "before" },
+    { at: "2026-01-03T05:59:59.9997Z", state: "just before a join" },
+    { at: "2026-01-03T06:00:00.000Z", state: "on a join" },
+    { at: "2026-01-04T16:55:00.000Z", state: "in a logbook lead" },
+    { at: "2026-01-04T17:00:00.000Z", state: "on a logbook join" },
+    { at: "2026-01-04T17:00:00.000Z", state: "at the same time" },
+    { at: "2026-01-04T18:00:00.000Z", state: "on another join" },
+    { at: "2026-01-04T21:00:00.000Z", state: "on another logbook join" },
+    { at: "2026-01-05T00:00:00.000Z", state: "at the end" },
+  ];
+
+  // Times are cut to the millisecond, never rounded up onto a join.
+  const inRange = rows
+    .slice(1, -1)
+    .map(({ at, state }) => ({ at: `${at.slice(0, 23)}Z`, state }));
+
+  test("puts history together with nothing lost, doubled or added at the joins", async () => {
+    const { states, truncated } = await read(rows, (homeAssistant) =>
+      homeAssistant.getHistory({ target, ...range }),
+    );
+
+    expect(recorderRequests.length).toBeGreaterThan(3);
+    expect(truncated).toBeUndefined();
+
+    expect(states["light.kitchen"]).toEqual(
+      [{ at: "2026-01-01T00:00:00.000Z", state: "before" }, ...inRange].map(
+        ({ at, state }) => ({ state, last_changed: at, last_updated: at }),
+      ),
+    );
+  });
+
+  test("puts the logbook together with nothing lost or doubled at the joins", async () => {
+    const { entries } = await read(rows, (homeAssistant) =>
+      homeAssistant.getLogbook(range),
+    );
+
+    expect(recorderRequests.length).toBeGreaterThan(3);
+
+    expect(entries.map(({ when, state }) => [when, state])).toEqual(
+      inRange.map(({ at, state }) => [at, state]),
+    );
+  });
+
+  test("keeps the newest at the limit, says from when, and asks for nothing older", async () => {
+    const [history, logbook] = await read(rows, (homeAssistant) =>
+      Effect.all([
+        homeAssistant.getHistory({ target, ...range, limit: 3 }),
+        homeAssistant.getLogbook({ ...range, limit: 3 }),
+      ]),
+    );
+
+    // The third newest shares its time with the fourth, so both are kept.
+    const kept = inRange.slice(-4).map(({ state }) => state);
+    const complete_from = "2026-01-04T17:00:00.000Z";
+
+    expect(history.truncated).toEqual({
+      limit: 3,
+      complete_from: { "light.kitchen": complete_from },
+    });
+
+    expect(history.states["light.kitchen"].map(({ state }) => state)).toEqual(
+      kept,
+    );
+
+    expect(logbook.truncated).toEqual({ limit: 3, complete_from });
+    expect(logbook.entries.map(({ state }) => state)).toEqual(kept);
+
+    expect(
+      recorderRequests.every(
+        ({ start_time = "" }) => start_time > "2026-01-04T00:00:00.000Z",
+      ),
+    ).toBe(true);
+  });
+
+  test("reads a start decades ago in few pieces, each a day at most after one with rows", async () => {
+    const { entries } = await read(
+      [{ at: "2000-01-01T00:00:00.000Z", state: "on" }],
+      (homeAssistant) =>
+        homeAssistant.getLogbook({
+          start_time: "1970-01-01T00:00:00Z",
+          end_time: range.end_time,
+        }),
+    );
+
+    const days = recorderRequests.map(
+      ({ start_time = "", end_time = "" }) =>
+        (epochSeconds(end_time) - epochSeconds(start_time)) / 86_400,
+    );
+
+    const withRow = recorderRequests.findIndex(
+      (request) => recordedBetween(request).length > 0,
+    );
+
+    expect(entries).toHaveLength(1);
+    expect(recorderRequests.length).toBeLessThan(800);
+    // Each also reads the 10 minutes before it.
+    expect(Math.max(...days)).toBeLessThan(30.01);
+    expect(days[withRow]).toBeGreaterThan(29);
+    expect(days[withRow + 1]).toBeLessThan(1.01);
+  });
+
+  test("leaves out the time an entity was removed for, and keeps what came before", async () => {
+    const histories = await read(
+      [
+        { at: "2025-12-20T00:00:00.000Z", state: "first" },
+        { at: "2026-01-01T12:00:00.000Z", state: "second" },
+        { at: "2026-01-01T18:00:00.000Z", state: null },
+        { at: "2026-01-04T12:00:00.000Z", state: "back" },
+      ],
+      (homeAssistant) =>
+        Effect.forEach(
+          [range.start_time, "2026-01-02T12:00:00Z", "2026-01-04T13:00:00Z"],
+          (start_time) =>
+            homeAssistant.getHistory({ target, ...range, start_time }),
+        ),
+    );
+
+    expect(
+      histories.map(({ states }) =>
+        states["light.kitchen"].map(({ state }) => state),
+      ),
+    ).toEqual([["first", "second", "back"], ["back"], ["back"]]);
+  });
+
+  test("doesn't say an answer that just fits the limit was cut", async () => {
+    const { entries, truncated } = await read(rows, (homeAssistant) =>
+      homeAssistant.getLogbook({ ...range, limit: inRange.length }),
+    );
+
+    expect(entries).toHaveLength(inRange.length);
+    expect(truncated).toBeUndefined();
+  });
+
+  test("asks for a domain without a target by its entities, never for everything", async () => {
+    const [light, vacuum] = await read(rows, (homeAssistant) =>
+      Effect.all([
+        homeAssistant.getLogbook({ ...range, domain: "light" }),
+        homeAssistant.getLogbook({ ...range, domain: "vacuum" }),
+      ]),
+    );
+
+    expect(light.entries).toHaveLength(inRange.length);
+    expect(vacuum.entries).toEqual([]);
+
+    expect(
+      recorderRequests.every(
+        ({ entity_ids }) => entity_ids?.join() === "light.kitchen",
+      ),
+    ).toBe(true);
+  });
+
+  test("includes attributes only when asked", async () => {
+    const [without, withAttributes] = await read(rows, (homeAssistant) =>
+      Effect.all([
+        homeAssistant.getHistory({ target, ...range }),
+        homeAssistant.getHistory({ target, ...range, attributes: true }),
+      ]),
+    );
+
+    const pieces = recorderRequests.length / 2;
+
+    expect(recorderRequests.map(({ no_attributes }) => no_attributes)).toEqual([
+      ...Array.from({ length: pieces }, () => true),
+      ...Array.from({ length: pieces }, () => false),
+    ]);
+
+    expect(without.states["light.kitchen"][0]).not.toHaveProperty("attributes");
+
+    expect(withAttributes.states["light.kitchen"][0].attributes).toEqual({
+      brightness: 5,
+    });
+  });
 });

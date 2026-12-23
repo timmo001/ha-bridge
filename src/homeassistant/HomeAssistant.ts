@@ -40,7 +40,6 @@ import {
   HomeAssistantEvent,
   type FireEventRequest,
   type WatchEventsRequest,
-  type History,
   historyFrom,
   type LogbookEntry,
   logbookEventFrom,
@@ -65,7 +64,9 @@ import {
   type SearchResults,
   type TargetRequest,
   type HistoryRequest,
+  type HistoryResult,
   type LogbookRequest,
+  type LogbookResult,
   type WatchLogbookRequest,
 } from "@timmo001/effect-ha-bridge";
 import { Search, selectResults } from "../search/Search.js";
@@ -86,6 +87,7 @@ import {
   beginLogbookSubscription,
   initialLogbookCursor,
 } from "./logbook.js";
+import { defaultLimit, readNewest, type Piece } from "./pieces.js";
 import { exactlyOne, resolveTarget, valuesOf } from "./target.js";
 import {
   configCheckErrors,
@@ -139,13 +141,10 @@ export interface HomeAssistantService {
   ) => Effect.Effect<void, HomeAssistantError>;
   readonly getHistory: (
     request: HistoryRequest,
-  ) => Effect.Effect<History, HomeAssistantError | TargetError>;
+  ) => Effect.Effect<HistoryResult, HomeAssistantError | TargetError>;
   readonly getLogbook: (
     request: LogbookRequest,
-  ) => Effect.Effect<
-    ReadonlyArray<LogbookEntry>,
-    HomeAssistantError | TargetError
-  >;
+  ) => Effect.Effect<LogbookResult, HomeAssistantError | TargetError>;
   // New logbook entries, carrying on from the moment of each reconnect.
   readonly watchLogbook: (
     request: WatchLogbookRequest,
@@ -329,9 +328,27 @@ const actionDomain = (action: string) => {
 const inDomain = (domain: string | undefined) => (entityId: string) =>
   domain === undefined || entityId.startsWith(`${domain}.`);
 
+// The newest piece of a history or logbook read, in seconds. A sensor that
+// changes every second has 21,600 states in 6 hours.
+const historySpan = 6 * 60 * 60;
+
+const logbookSpan = 60 * 60;
+
+// Without a target or domain, Home Assistant only names an entry's cause, such
+// as the automation behind it, when the cause is in the same reply. So each
+// piece of the logbook also reads the 10 minutes before it.
+const logbookLead = 10 * 60;
+
 // Entries about an entity in the domain, or every entry without a domain.
 const logbookInDomain = (domain: string | undefined) => (entry: LogbookEntry) =>
   inDomain(domain)(entry.entity_id ?? "");
+
+// Whether a logbook request is for nothing. Home Assistant reads two empty
+// lists as everything, so it must not be sent.
+const isEmptyScope = (scope: {
+  readonly entity_ids?: ReadonlyArray<string>;
+  readonly device_ids?: ReadonlyArray<string>;
+}) => scope.entity_ids?.length === 0 && scope.device_ids?.length === 0;
 
 export class HomeAssistant extends Context.Service<
   HomeAssistant,
@@ -756,12 +773,13 @@ export class HomeAssistant extends Context.Service<
         );
 
       // A subscription's events on each session in turn, building it and
-      // subscribing again after every reconnect. Fails only when building it
+      // subscribing again after every reconnect. Without a subscription, there
+      // is nothing to follow until the next one. Fails only when building it
       // fails or Home Assistant refuses it.
       const followSessions = <E>(
         subscriptionFor: (
           current: HomeAssistantSession,
-        ) => Effect.Effect<HomeAssistantSubscription, E>,
+        ) => Effect.Effect<HomeAssistantSubscription | undefined, E>,
       ) =>
         SubscriptionRef.changes(session).pipe(
           Stream.switchMap(
@@ -770,7 +788,11 @@ export class HomeAssistant extends Context.Service<
               onSome: (current) =>
                 Stream.unwrap(
                   subscriptionFor(current).pipe(
-                    Effect.flatMap(current.subscribe),
+                    Effect.flatMap((subscription) =>
+                      subscription === undefined
+                        ? Effect.succeed(Stream.empty)
+                        : current.subscribe(subscription),
+                    ),
                     Effect.map((events) =>
                       events.pipe(Stream.catch(() => Stream.empty)),
                     ),
@@ -848,20 +870,79 @@ export class HomeAssistant extends Context.Service<
         const current = yield* connected;
         const entityIds = yield* expandEntities(current, request);
 
-        if (entityIds.length === 0) {
-          return {};
-        }
+        // Home Assistant adds the state at the start of each piece. Only the
+        // oldest piece keeps it, as the first state of the whole range. A
+        // minimal response would also drop states that repeat the one before,
+        // such as after a restart, so it isn't asked for.
+        const readPiece = (entityId: string) => (piece: Piece) =>
+          current
+            .request({
+              type: "history/history_during_period",
+              start_time: piece.start_time,
+              end_time: piece.end_time,
+              entity_ids: [entityId],
+              no_attributes: request.attributes !== true,
+              significant_changes_only: request.all_changes !== true,
+            })
+            .pipe(
+              Effect.flatMap(historyFrom),
+              Effect.map((history) => {
+                const states = history[entityId] ?? [];
 
-        const result = yield* current.request({
-          type: "history/history_during_period",
-          start_time: request.start_time,
-          end_time: request.end_time,
-          entity_ids: entityIds,
-          no_attributes: request.no_attributes,
-          significant_changes_only: request.all_changes !== true,
-        });
+                return {
+                  // A removed entity has no state to show, but its row still
+                  // says that something is older.
+                  items: states.flatMap(({ state, ...rest }) =>
+                    state === null || rest.last_updated < piece.from
+                      ? []
+                      : [{ state, ...rest }],
+                  ),
+                  rows: states.length,
+                  // Without a state from before the piece, there are no more.
+                  older: states.some(
+                    (state) => state.last_updated < piece.from,
+                  ),
+                };
+              }),
+            );
 
-        return yield* historyFrom(result);
+        const histories = yield* Effect.forEach(entityIds, (entityId) =>
+          readNewest(current, request, {
+            firstSpan: historySpan,
+            lead: 1,
+            timeOf: (state) => state.last_updated,
+            read: readPiece(entityId),
+          }).pipe(Effect.map((newest) => ({ entityId, ...newest }))),
+        );
+
+        const cut = histories.flatMap(({ entityId, completeFrom }) =>
+          completeFrom === undefined ? [] : [[entityId, completeFrom] as const],
+        );
+
+        return {
+          ...(cut.length > 0 && {
+            truncated: {
+              limit: request.limit ?? defaultLimit,
+              complete_from: Object.fromEntries(cut),
+            },
+          }),
+          states: Object.fromEntries(
+            histories
+              .filter(({ items }) => items.length > 0)
+              .map(({ entityId, items }) => [
+                entityId,
+                // Home Assistant sends empty attributes when told to leave
+                // them out.
+                request.attributes === true
+                  ? items
+                  : items.map(({ state, last_changed, last_updated }) => ({
+                      state,
+                      last_changed,
+                      last_updated,
+                    })),
+              ]),
+          ),
+        };
       });
 
       // The entities and devices a logbook request is for; all of them
@@ -892,16 +973,57 @@ export class HomeAssistant extends Context.Service<
       ) {
         const current = yield* connected;
 
-        const result = yield* current.request({
-          type: "logbook/get_events",
-          start_time: request.start_time,
-          end_time: request.end_time,
-          ...(yield* logbookScope(current, request)),
+        // A domain without a target is asked for by its entities, so Home
+        // Assistant doesn't build every other entry first.
+        const scope =
+          request.target === undefined && request.domain !== undefined
+            ? {
+                entity_ids: Array.from(states.keys()).filter(
+                  inDomain(request.domain),
+                ),
+                device_ids: [],
+              }
+            : yield* logbookScope(current, request);
+
+        if (isEmptyScope(scope)) {
+          return { entries: [] };
+        }
+
+        const { items, completeFrom } = yield* readNewest(current, request, {
+          firstSpan: logbookSpan,
+          lead: logbookLead,
+          timeOf: (entry: LogbookEntry) => entry.when,
+          read: (piece) =>
+            current
+              .request({
+                type: "logbook/get_events",
+                start_time: piece.start_time,
+                end_time: piece.end_time,
+                ...scope,
+              })
+              .pipe(
+                Effect.flatMap(logbookFrom),
+                Effect.map((entries) => ({
+                  items: entries.filter(
+                    (entry) =>
+                      entry.when >= piece.from &&
+                      logbookInDomain(request.domain)(entry),
+                  ),
+                  rows: entries.length,
+                  older: true,
+                })),
+              ),
         });
 
-        const entries = yield* logbookFrom(result);
-
-        return entries.filter(logbookInDomain(request.domain));
+        return {
+          ...(completeFrom !== undefined && {
+            truncated: {
+              limit: request.limit ?? defaultLimit,
+              complete_from: completeFrom,
+            },
+          }),
+          entries: items,
+        };
       });
 
       // Home Assistant sends historical entries, then live ones, then a
@@ -927,6 +1049,10 @@ export class HomeAssistant extends Context.Service<
                   logbookScope(current, request),
                   Ref.get(cursor),
                 ]);
+
+                if (isEmptyScope(scope)) {
+                  return undefined;
+                }
 
                 return {
                   type: "logbook/event_stream",
