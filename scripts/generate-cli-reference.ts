@@ -1,9 +1,11 @@
 // Writes the docs command reference from the CLI's own help output, so the
-// page always matches the command tree in src/index.ts.
+// page always matches the command tree in src/index.ts. With --check it only
+// reads, and fails when the files on disk don't match the help.
 import { BunRuntime, BunServices } from "@effect/platform-bun";
-import { Effect, FileSystem, Path } from "effect";
+import { Console, Effect, FileSystem, Option, Path, Predicate } from "effect";
+import { CliError, CliOutput, Command, Flag } from "effect/cli";
 import type { PlatformError } from "effect/PlatformError";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { cli } from "../src/index.js";
 
 const outDir = "docs/src/content/docs/commands";
 
@@ -13,6 +15,11 @@ const sidebarFile = "docs/commands-sidebar.json";
 interface Subcommand {
   readonly name: string;
   readonly alias: string | undefined;
+}
+
+interface GeneratedFile {
+  readonly file: string;
+  readonly content: string;
 }
 
 const sections = (help: string) => {
@@ -41,98 +48,122 @@ const subcommandsOf = (help: string): ReadonlyArray<Subcommand> =>
 const withoutGlobalFlags = (help: string) =>
   (help.split("\nGLOBAL FLAGS\n")[0] ?? help).trimEnd();
 
-const program = Effect.gen(function* () {
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
+const runCli = Command.runWith(cli, { version: "0.0.0" });
 
-  const helpFor = (commandPath: ReadonlyArray<string>) =>
-    spawner.string(
-      ChildProcess.make("bun", ["src/index.ts", ...commandPath, "--help"]),
-    );
+// Without colours, as --help prints when stdout isn't a terminal.
+const formatter = CliOutput.defaultFormatter({ colors: false });
 
-  const render = (
-    lines: Array<string>,
-    commandPath: ReadonlyArray<string>,
-    alias: string | undefined,
-  ): Effect.Effect<void, PlatformError> =>
-    Effect.gen(function* () {
-      const help = yield* helpFor(commandPath);
-      const heading = ["ha-bridge", ...commandPath].join(" ");
+const helpFor = Effect.fnUntraced(function* (
+  commandPath: ReadonlyArray<string>,
+) {
+  let help = "";
 
-      lines.push(`## \`${heading}\``, "");
-
-      if (alias !== undefined) {
-        const aliasPath = [...commandPath.slice(0, -1), alias];
-        lines.push(`Alias: \`${["ha-bridge", ...aliasPath].join(" ")}\``, "");
-      }
-
-      lines.push("```text", withoutGlobalFlags(help), "```", "");
-
-      yield* Effect.forEach(
-        subcommandsOf(help),
-        (subcommand) =>
-          render(lines, [...commandPath, subcommand.name], subcommand.alias),
-        { discard: true },
-      );
-    });
-
-  const page = (
-    title: string,
-    description: string,
-    body: Array<string>,
-    sidebarLabel?: string,
-  ) =>
-    [
-      "---",
-      `title: ${title}`,
-      `description: ${description}`,
-      ...(sidebarLabel === undefined
-        ? []
-        : ["sidebar:", `  label: ${sidebarLabel}`]),
-      "---",
-      "",
-      "<!-- Generated from src/index.ts by `mise run docs:gen`. Do not edit by hand. -->",
-      "",
-      ...body,
-    ]
-      .join("\n")
-      .trimEnd() + "\n";
-
-  const rootHelp = yield* helpFor([]);
-  const commands = subcommandsOf(rootHelp);
-  const slug = (name: string) => name.replaceAll("_", "-");
-
-  yield* fs.remove(outDir, { recursive: true, force: true });
-  yield* fs.makeDirectory(outDir, { recursive: true });
-
-  yield* Effect.forEach(
-    commands,
-    (command) =>
-      Effect.gen(function* () {
-        const lines: Array<string> = [
-          `Every \`ha-bridge ${command.name}\` command and its help, as \`--help\` prints it. Each also accepts the [global flags](/commands#global-flags).`,
-          "",
-        ];
-
-        yield* render(lines, [command.name], command.alias);
-
-        yield* fs.writeFileString(
-          path.join(outDir, `${slug(command.name)}.md`),
-          page(
-            `ha-bridge ${command.name}`,
-            `Arguments and flags for every ha-bridge ${command.name} command.`,
-            lines,
-            command.name,
-          ),
-        );
-      }),
-    { discard: true },
+  yield* runCli([...commandPath, "--help"]).pipe(
+    Effect.provideService(CliOutput.Presenter, {
+      present: (event) =>
+        Predicate.isTagged(event, "Help")
+          ? Effect.sync(() => {
+              help = formatter.formatHelpDoc(event.helpDoc);
+            })
+          : CliOutput.defaultPresenter.present(event),
+    }),
+    Effect.andThen(() =>
+      help === "" ? Effect.fail("it printed no help") : Effect.void,
+    ),
+    Effect.mapError(
+      (cause) =>
+        new CliError.UserError({
+          cause,
+          userMessage: `${["ha-bridge", ...commandPath, "--help"].join(" ")} failed: ${String(cause)}`,
+        }),
+    ),
   );
 
-  yield* fs.writeFileString(
-    path.join(outDir, "index.md"),
-    page(
+  return help;
+});
+
+const render = Effect.fnUntraced(function* (
+  commandPath: ReadonlyArray<string>,
+  alias: string | undefined,
+): Effect.fn.Return<
+  ReadonlyArray<string>,
+  CliError.UserError,
+  Command.Environment
+> {
+  const help = yield* helpFor(commandPath);
+
+  const nested = yield* Effect.forEach(subcommandsOf(help), (subcommand) =>
+    render([...commandPath, subcommand.name], subcommand.alias),
+  );
+
+  return [
+    `## \`${["ha-bridge", ...commandPath].join(" ")}\``,
+    "",
+    ...(alias === undefined
+      ? []
+      : [
+          `Alias: \`${["ha-bridge", ...commandPath.slice(0, -1), alias].join(" ")}\``,
+          "",
+        ]),
+    "```text",
+    withoutGlobalFlags(help),
+    "```",
+    "",
+    ...nested.flat(),
+  ];
+});
+
+const page = (
+  title: string,
+  description: string,
+  body: ReadonlyArray<string>,
+  sidebarLabel?: string,
+) =>
+  [
+    "---",
+    `title: ${title}`,
+    `description: ${description}`,
+    ...(sidebarLabel === undefined
+      ? []
+      : ["sidebar:", `  label: ${sidebarLabel}`]),
+    "---",
+    "",
+    "<!-- Generated from src/index.ts by `mise run docs:gen`. Do not edit by hand. -->",
+    "",
+    ...body,
+  ]
+    .join("\n")
+    .trimEnd() + "\n";
+
+const slug = (name: string) => name.replaceAll("_", "-");
+
+// Every generated file and its content, without touching the disk.
+const renderFiles = Effect.gen(function* () {
+  const path = yield* Path.Path;
+  const rootHelp = yield* helpFor([]);
+  const commands = subcommandsOf(rootHelp);
+
+  const commandPages = yield* Effect.forEach(commands, (command) =>
+    render([command.name], command.alias).pipe(
+      Effect.map((lines): GeneratedFile => ({
+        file: path.join(outDir, `${slug(command.name)}.md`),
+        content: page(
+          `ha-bridge ${command.name}`,
+          `Arguments and flags for every ha-bridge ${command.name} command.`,
+          [
+            `Every \`ha-bridge ${command.name}\` command and its help, as \`--help\` prints it. Each also accepts the [global flags](/commands#global-flags).`,
+            "",
+            ...lines,
+          ],
+          command.name,
+        ),
+      })),
+    ),
+  );
+
+  const indexPage: GeneratedFile = {
+    file: path.join(outDir, "index.md"),
+    content: page(
       "Commands",
       "Every Home Assistant Bridge command, alias, argument and flag, generated from the CLI's help.",
       [
@@ -152,11 +183,11 @@ const program = Effect.gen(function* () {
         "```",
       ],
     ),
-  );
+  };
 
-  yield* fs.writeFileString(
-    sidebarFile,
-    `${JSON.stringify(
+  const sidebar: GeneratedFile = {
+    file: sidebarFile,
+    content: `${JSON.stringify(
       [
         "/commands",
         ...commands.map((command) => `/commands/${slug(command.name)}`),
@@ -164,9 +195,92 @@ const program = Effect.gen(function* () {
       null,
       2,
     )}\n`,
-  );
+  };
 
-  yield* Effect.log(`Wrote ${commands.length + 1} pages to ${outDir}`);
+  return { pages: [...commandPages, indexPage], sidebar };
 });
 
-program.pipe(Effect.provide(BunServices.layer), BunRuntime.runMain);
+const write = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const { pages, sidebar } = yield* renderFiles;
+
+  yield* fs.remove(outDir, { recursive: true, force: true });
+  yield* fs.makeDirectory(outDir, { recursive: true });
+
+  yield* Effect.forEach(
+    [...pages, sidebar],
+    ({ file, content }) => fs.writeFileString(file, content),
+    { discard: true },
+  );
+
+  yield* Effect.log(`Wrote ${pages.length} pages to ${outDir}`);
+});
+
+const check = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const { pages, sidebar } = yield* renderFiles;
+
+  const noneIfMissing = <A>(effect: Effect.Effect<A, PlatformError>) =>
+    effect.pipe(
+      Effect.asSome,
+      Effect.catchReason("PlatformError", "NotFound", () =>
+        Effect.succeed(Option.none<A>()),
+      ),
+    );
+
+  const outOfDate = yield* Effect.forEach(
+    [...pages, sidebar],
+    ({ file, content }) =>
+      noneIfMissing(fs.readFileString(file)).pipe(
+        Effect.map(
+          Option.match({
+            onNone: () => [`${file} (missing)`],
+            onSome: (current) =>
+              current === content ? [] : [`${file} (out of date)`],
+          }),
+        ),
+      ),
+  );
+
+  const expected = new Set(pages.map(({ file }) => file));
+
+  const leftOver = Option.getOrElse(
+    yield* noneIfMissing(fs.readDirectory(outDir)),
+    () => [],
+  )
+    .map((name) => path.join(outDir, name))
+    .filter((file) => !expected.has(file))
+    .map((file) => `${file} (no such command)`);
+
+  const stale = [...outOfDate.flat(), ...leftOver].toSorted();
+
+  if (stale.length > 0) {
+    return yield* new CliError.UserError({
+      cause: [
+        "The command reference doesn't match the CLI's help:",
+        ...stale.map((line) => `  ${line}`),
+        "Run `mise run docs:gen` and commit the result",
+      ].join("\n  "), // The CLI indents an error's first line by two.
+    });
+  }
+
+  yield* Console.log(`${pages.length} pages in ${outDir} match the CLI's help`);
+});
+
+Command.make(
+  "generate-cli-reference",
+  {
+    check: Flag.Boolean("check").pipe(
+      Flag.withDescription(
+        "Fail if the files don't match the CLI's help, without writing",
+      ),
+      Flag.withDefault(false),
+    ),
+  },
+  (input) => (input.check ? check : write),
+).pipe(
+  Command.run({ version: "0.0.0" }),
+  Effect.provide(BunServices.layer),
+  BunRuntime.runMain,
+);

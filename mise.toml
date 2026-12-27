@@ -66,8 +66,8 @@ depends = ["install"]
 run = "bun run format:check"
 
 [tasks.check]
-description = "Lint, type-check, and verify formatting"
-depends = ["lint", "typecheck", "format:check"]
+description = "Lint, type-check, and verify formatting and the generated command reference"
+depends = ["lint", "typecheck", "format:check", "docs:gen:check"]
 
 [tasks."drift:core"]
 description = "Compare Home Assistant Core's built-in actions with effect-ha (--update saves the snapshot)"
@@ -78,6 +78,11 @@ run = "bun scripts/check-core-drift.ts"
 description = "Regenerate the docs command reference from the CLI's help"
 depends = ["install"]
 run = "bun scripts/generate-cli-reference.ts"
+
+[tasks."docs:gen:check"]
+description = "Check the docs command reference matches the CLI's help without writing"
+depends = ["install"]
+run = "bun scripts/generate-cli-reference.ts --check"
 
 [tasks."docs:install"]
 description = "Install docs dependencies"

@@ -34,4 +34,4 @@ Run these after source changes:
 mise run check ::: test ::: build
 ```
 
-`mise run docs:gen` regenerates the command reference from the CLI's help and is slow. Only run it when a change touches commands, flags, arguments or their descriptions, and only once, at the end of the changeset. In a large change, leave it as its own final step.
+Run `mise run docs:gen` after changing commands, flags, arguments or their descriptions. It regenerates the command reference from the CLI's help. `mise run check` fails and names the files when the reference is out of date, which an Effect update can cause too.

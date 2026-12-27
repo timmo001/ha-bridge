@@ -7155,12 +7155,21 @@ const agent = Command.make("agent").pipe(
   Command.withSubcommands([agentTools, agentCall]),
 );
 
-haBridge.pipe(
+// Exported so scripts/generate-cli-reference.ts can read every command's help.
+export const cli = haBridge.pipe(
   Command.withSubcommands([...commands, search, agent]),
-  Command.run({ version: packageJson.version }),
-  Effect.catchCause(reportCliCause),
-  Effect.provide(
-    Layer.mergeAll(BunServices.layer, Layer.succeed(Logger.LogToStderr, true)),
-  ),
-  BunRuntime.runMain,
 );
+
+if (import.meta.main) {
+  cli.pipe(
+    Command.run({ version: packageJson.version }),
+    Effect.catchCause(reportCliCause),
+    Effect.provide(
+      Layer.mergeAll(
+        BunServices.layer,
+        Layer.succeed(Logger.LogToStderr, true),
+      ),
+    ),
+    BunRuntime.runMain,
+  );
+}
