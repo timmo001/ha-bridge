@@ -29,16 +29,16 @@ FLAGS
   --json                     Print the full entity update as JSON
   --field string             Print only this field, such as state or attributes.brightness; repeat for more
   --bar-json                 Print one bar JSON object per state
-  --icon string              Same as --text
-  --text string              Text template shown instead of the state, such as {attributes.brightness}
-  --text-on string           Text appended when the entity is on
-  --text-off string          Text appended when the entity is off
-  --tooltip string           Tooltip template when no on or off tooltip applies
-  --tooltip-on string        Tooltip when the entity is on
-  --tooltip-off string       Tooltip when the entity is off
-  --class string             Class template when no on or off class applies
-  --class-on string          Class when the entity is on
-  --class-off string         Class when the entity is off
+  --icon string              Same as --text (default: "")
+  --text string              Text template shown instead of the state, such as {attributes.brightness} (default: "")
+  --text-on string           Text appended when the entity is on (default: "")
+  --text-off string          Text appended when the entity is off (default: "")
+  --tooltip string           Tooltip template when no on or off tooltip applies (default: "")
+  --tooltip-on string        Tooltip when the entity is on (default: "")
+  --tooltip-off string       Tooltip when the entity is off (default: "")
+  --class string             Class template when no on or off class applies (default: "")
+  --class-on string          Class when the entity is on (default: "")
+  --class-off string         Class when the entity is off (default: "")
   --on-state string          State that counts as on; repeat for more (default: on)
   --entity string            Entity ID or name; repeat for more
   --device string            Device ID or name; repeat for more

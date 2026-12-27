@@ -613,7 +613,7 @@ ARGUMENTS
   entity_id... string    Entity ID, with or without the media_player. prefix; repeat for more (optional)
 
 FLAGS
-  --content-type string      Media type, such as music or url
+  --content-type string      Media type, such as music or url (default: "music")
   --enqueue choice           Queue behaviour (default: play) (choices: play, next, add, replace)
   --announce                 Pause what's playing to announce the media
   --entity string            Entity ID or name; repeat for more

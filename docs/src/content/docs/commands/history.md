@@ -35,7 +35,7 @@ ARGUMENTS
   entity_id... string    Entity ID, such as light.desk; repeat for more (optional)
 
 FLAGS
-  --start string             Start, as an ISO time or a duration before now, such as "2 hours"
+  --start string             Start, as an ISO time or a duration before now, such as "2 hours" (default: "1 day")
   --end string               End, as an ISO time or a duration before now; now when left out
   --json                     Print JSON
   --domain string            Only entities in this domain, such as light

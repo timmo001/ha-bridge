@@ -35,7 +35,7 @@ ARGUMENTS
   entity_id... string    Entity ID, with or without the weather. prefix; repeat for more (optional)
 
 FLAGS
-  --type choice              Forecast type (choices: daily, hourly, twice_daily)
+  --type choice              Forecast type (choices: daily, hourly, twice_daily) (default: "daily")
   --entity string            Entity ID or name; repeat for more
   --device string            Device ID or name; repeat for more
   --area string              Area ID or name; repeat for more

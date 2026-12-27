@@ -35,7 +35,7 @@ ARGUMENTS
   entity_id... string    Entity ID, with or without the calendar. prefix; repeat for more (optional)
 
 FLAGS
-  --days integer             Days ahead to read, from now
+  --days integer             Days ahead to read, from now (default: 7)
   --entity string            Entity ID or name; repeat for more
   --device string            Device ID or name; repeat for more
   --area string              Area ID or name; repeat for more

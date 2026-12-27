@@ -628,7 +628,7 @@ ARGUMENTS
 FLAGS
   --source string        Where to look: errors, core, supervisor, host, audio, cli, dns, multicast, observer or an app's slug; repeat for more (default: errors and core)
   --lines, -n integer    How many of each log's latest records to search (default: 1000)
-  --limit integer        Most results to show
+  --limit integer        Most results to show (default: 20)
   --page integer         Show this page of --limit results, starting at 1
   --json                 Print the results as JSON
 

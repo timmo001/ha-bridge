@@ -32,7 +32,7 @@ USAGE
   ha-bridge agent tools [flags]
 
 FLAGS
-  --json    Print as JSON (the only format)
+  --json    Print as JSON (the only format) (default: true)
 
 INHERITED FLAGS
   --socket string    Path to the bridge socket (default: $HA_BRIDGE_SOCK, then $XDG_RUNTIME_DIR/ha-bridge/ha-bridge.sock)

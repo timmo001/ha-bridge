@@ -4055,7 +4055,7 @@ const timeRangeConfig = {
 
 const limitFlag = (description: string) =>
   Flag.Int("limit").pipe(
-    Flag.withDescription(`${description} (default: 1000)`),
+    Flag.withDescription(description),
     Flag.filter(
       (limit) => limit > 0,
       () => "a number above 0",

@@ -25,7 +25,7 @@ FLAGS
   --kind choice              Only return this kind; repeat for more (default: all) (choices: entity, device, area, command)
   --domain string            Only entities in this domain, such as light, and the devices, areas and commands for it
   --device-class string      Only entities with this device class, such as temperature, and their devices and areas
-  --limit integer            Most results to show
+  --limit integer            Most results to show (default: 20)
   --page integer             Show this page of --limit results, starting at 1
   --json                     Print the results as JSON
   --entity string            Entity ID or name; repeat for more
