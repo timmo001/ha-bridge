@@ -58,7 +58,7 @@ describe("Steps.perform", () => {
     let releaseGate: Deferred.Deferred<void> | undefined;
     let setSent: Deferred.Deferred<void> | undefined;
 
-    const homeAssistant = (): HomeAssistantService => ({
+    const service = stubHomeAssistant({
       getEntities: () =>
         Effect.gen(function* () {
           if (entitiesGate !== undefined && releaseGate !== undefined) {
@@ -87,28 +87,7 @@ describe("Steps.perform", () => {
 
           return null;
         }),
-      watchEntities: () => Stream.die("unused"),
-      domainEntities: () => Effect.die("unused"),
-      getConfig: Effect.die("unused"),
-      cameraSnapshot: () => Effect.die("unused"),
-      renderTemplate: () => Effect.die("unused"),
-      watchTemplate: () => Stream.die("unused"),
-      watchEvents: () => Stream.die("unused"),
-      fireEvent: () => Effect.die("unused"),
-      getHistory: () => Effect.die("unused"),
-      getLogbook: () => Effect.die("unused"),
-      watchLogbook: () => Stream.die("unused"),
-      watchTrigger: () => Stream.die("unused"),
-      testCondition: () => Effect.die("unused"),
-      watchCondition: () => Stream.die("unused"),
-      validateConfig: () => Effect.die("unused"),
-      search: () => Effect.die("unused"),
-      session: Effect.die("unused"),
-      sessions: Stream.die("unused"),
-      currentUser: Effect.die("unused"),
     });
-
-    const service = homeAssistant();
 
     const positions = await Effect.runPromise(
       Effect.gen(function* () {
@@ -224,7 +203,10 @@ describe("Steps.perform", () => {
             }),
           );
 
-        yield* Fiber.join(runningScript);
+        // Never released if the cancel was held up, so joining would hang.
+        if (cancelled) {
+          yield* Fiber.join(runningScript);
+        }
 
         return { cancelled, stepped };
       }).pipe(

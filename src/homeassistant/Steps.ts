@@ -36,10 +36,6 @@ const offline = new Set(["unavailable", "unknown"]);
 
 const domainOf = (name: string) => name.split(".")[0] ?? "";
 
-const steppedDomains = Array.from(
-  new Set(Object.keys(stepSpecs).map(domainOf)),
-);
-
 const memoryKey = (setting: string, entityId: string) =>
   `${setting} ${entityId}`;
 
@@ -52,17 +48,31 @@ export class Steps extends Context.Service<Steps, StepsService>()("Steps") {
       const homeAssistant = yield* HomeAssistant;
       const remembered = new Map<string, Remembered>();
 
-      // One step or other action at a time per stepped domain. A step chooses
-      // its value before Home Assistant answers, so an absolute set in that
-      // domain has to wait for that send and then drop it; otherwise the step
-      // is applied last and remembered. Unstepped domains never lock, so a
-      // long-running script, backup or update can't stall unrelated actions or
-      // its own cancellation.
+      // One step or other action at a time in each domain that has steps, for
+      // the reason on `perform`. Other domains take no lock, so an action that
+      // runs for minutes, such as a script, holds up nothing else.
       const locks = new Map(
-        yield* Effect.forEach(steppedDomains, (domain) =>
-          Effect.map(Semaphore.make(1), (lock) => [domain, lock] as const),
+        yield* Effect.forEach(
+          new Set(Object.keys(stepSpecs).map(domainOf)),
+          (domain) =>
+            Effect.map(Semaphore.make(1), (lock) => [domain, lock] as const),
         ),
       );
+
+      const withLock =
+        (name: string) =>
+        <A, E, R>(effect: Effect.Effect<A, E, R>) => {
+          const lock = locks.get(domainOf(name));
+
+          return lock === undefined
+            ? effect
+            : Semaphore.withPermit(lock)(effect);
+        };
+
+      const lockSetting = <A, E, R>(
+        effect: Effect.Effect<A, E, R>,
+        request: StepRequest,
+      ) => withLock(request.setting)(effect);
 
       const temperatureStep = homeAssistant.getConfig.pipe(
         Effect.map(({ unit_system }) =>
@@ -72,90 +82,85 @@ export class Steps extends Context.Service<Steps, StepsService>()("Steps") {
 
       const step = Effect.fn("Steps.step")(function* (request: StepRequest) {
         const spec = stepSpecs[request.setting];
-        const domain = domainOf(request.setting);
-        const lock = locks.get(domain);
+        const [domain = ""] = request.setting.split(".");
 
-        const run = Effect.gen(function* () {
-          const updates = yield* homeAssistant.getEntities({
-            target: request.target,
-            domain,
-          });
-
-          const states = updates
-            .map(({ state }) => state)
-            .filter((state) => !offline.has(state.state));
-
-          if (states.length === 0) {
-            return yield* new TargetError({
-              message:
-                updates.length === 0
-                  ? `The target matches no ${domain} entity`
-                  : `Every ${domain} entity the target matches is unavailable`,
-            });
-          }
-
-          const now = yield* Clock.currentTimeMillis;
-
-          const planned = [];
-
-          for (const state of states) {
-            const key = memoryKey(request.setting, state.entity_id);
-
-            const start = startValue(
-              spec.current(state),
-              remembered.get(key),
-              now,
-              spec.moving(state),
-            );
-
-            if (start === undefined) {
-              return yield* new TargetError({
-                message: `${state.entity_id} has no ${spec.label}`,
-              });
-            }
-
-            const size =
-              request.step ??
-              spec.ownStep(state) ??
-              (spec.defaultStep === "temperature"
-                ? yield* temperatureStep
-                : spec.defaultStep);
-
-            planned.push({
-              key,
-              entity_id: state.entity_id,
-              value: nextValue({
-                start,
-                step: size,
-                direction: request.direction,
-                range: spec.range(state),
-                whole: spec.whole,
-              }),
-            });
-          }
-
-          return yield* Effect.forEach(
-            planned,
-            ({ key, entity_id, value }) =>
-              homeAssistant.callAction(spec.toAction(entity_id, value)).pipe(
-                Effect.andThen(Clock.currentTimeMillis),
-                Effect.map((at) => {
-                  remembered.set(key, { value, at });
-
-                  return { entity_id, value } satisfies StepResult;
-                }),
-              ),
-            { concurrency: "unbounded" },
-          );
+        const updates = yield* homeAssistant.getEntities({
+          target: request.target,
+          domain,
         });
 
-        return yield* lock === undefined
-          ? run
-          : Semaphore.withPermit(lock)(run);
-      });
+        const states = updates
+          .map(({ state }) => state)
+          .filter((state) => !offline.has(state.state));
 
-      const clearMemory = (domain: string) =>
+        if (states.length === 0) {
+          return yield* new TargetError({
+            message:
+              updates.length === 0
+                ? `The target matches no ${domain} entity`
+                : `Every ${domain} entity the target matches is unavailable`,
+          });
+        }
+
+        const now = yield* Clock.currentTimeMillis;
+
+        const planned = [];
+
+        for (const state of states) {
+          const key = memoryKey(request.setting, state.entity_id);
+
+          const start = startValue(
+            spec.current(state),
+            remembered.get(key),
+            now,
+            spec.moving(state),
+          );
+
+          if (start === undefined) {
+            return yield* new TargetError({
+              message: `${state.entity_id} has no ${spec.label}`,
+            });
+          }
+
+          const size =
+            request.step ??
+            spec.ownStep(state) ??
+            (spec.defaultStep === "temperature"
+              ? yield* temperatureStep
+              : spec.defaultStep);
+
+          planned.push({
+            key,
+            entity_id: state.entity_id,
+            value: nextValue({
+              start,
+              step: size,
+              direction: request.direction,
+              range: spec.range(state),
+              whole: spec.whole,
+            }),
+          });
+        }
+
+        return yield* Effect.forEach(
+          planned,
+          ({ key, entity_id, value }) =>
+            homeAssistant.callAction(spec.toAction(entity_id, value)).pipe(
+              Effect.andThen(Clock.currentTimeMillis),
+              Effect.map((at) => {
+                remembered.set(key, { value, at });
+
+                return { entity_id, value } satisfies StepResult;
+              }),
+            ),
+          { concurrency: "unbounded" },
+        );
+      }, lockSetting);
+
+      const clearMemory = (action: string) =>
         Effect.sync(() => {
+          const [domain = ""] = action.split(".");
+
           for (const key of remembered.keys()) {
             if (key.startsWith(`${domain}.`)) {
               remembered.delete(key);
@@ -163,20 +168,8 @@ export class Steps extends Context.Service<Steps, StepsService>()("Steps") {
           }
         });
 
-      const perform = <A, E, R>(
-        action: string,
-        call: Effect.Effect<A, E, R>,
-      ) => {
-        const domain = domainOf(action);
-        const lock = locks.get(domain);
-
-        return lock === undefined
-          ? call
-          : clearMemory(domain).pipe(
-              Effect.andThen(call),
-              Semaphore.withPermit(lock),
-            );
-      };
+      const perform = <A, E, R>(action: string, call: Effect.Effect<A, E, R>) =>
+        clearMemory(action).pipe(Effect.andThen(call), withLock(action));
 
       return Steps.of({ step, perform });
     }),
