@@ -121,7 +121,7 @@ export default Plugin.define({
         draft.namespace({
           name: namespace,
           description:
-            "Home Assistant through the ha-bridge socket: read entities, history, logbook, logs, updates and automation or script configs, render templates, test conditions, search, check for updates, call actions or fire events, and manage labels, categories and device and entity areas. Targets take entity_id, device_id, area_id, floor_id or label_id. When Home Assistant's own MCP tools are connected too, with names such as automation__get_config and search__search, use those first where one does the job and these for the rest, but call actions with call_action here, since its permission names the action.",
+            "Home Assistant through the ha-bridge socket: read entities, history, logbook, logs, updates and automation or script configs, render templates, test conditions, search, check for updates, call actions or fire events, and manage labels, categories and device and entity areas. Targets take entity_id, device_id, area_id, floor_id or label_id. When Home Assistant's own MCP tools are connected too, with names such as automation__get_config and search__search, use those first where one does the job and these for the rest, but call actions with call_action here, since its permission names the action. If one of them says only sessions Home Assistant started can use it, use these instead of that whole namespace.",
         });
 
         for (const tool of manifest.success.tools) {
