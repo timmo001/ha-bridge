@@ -9,7 +9,12 @@ import { Tool } from "@opencode/schema/tool";
 import { Effect, Result, Schema } from "effect";
 import { loadManifest, type ManifestTool, runHaBridge } from "./haBridge";
 import { strictInput } from "./input";
-import { namespace, writePermission } from "./permission";
+import {
+  EntityFacts,
+  type HomeAssistantReads,
+  namespace,
+  writePermission,
+} from "./permission";
 
 const decodeJson = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Schema.Unknown),
@@ -20,6 +25,28 @@ const decodeEntityConfig = Schema.decodeUnknownEffect(
   Schema.fromJsonString(
     Schema.Struct({ config: Schema.Record(Schema.String, Schema.Json) }),
   ),
+);
+
+/**
+ * Reads what tells Home Assistant's own updates and buttons apart, for every
+ * entity at once. No other read tool gives a button's integration.
+ */
+const entityFactsTemplate = `
+{%- set ns = namespace(found=[]) -%}
+{%- for id in entity_ids -%}
+  {%- set entry = config_entry_id(id) -%}
+  {%- set ns.found = ns.found + [{
+    'entity_id': id,
+    'integration': config_entry_attr(entry, 'domain') if entry else none,
+    'device_class': state_attr(id, 'device_class'),
+    'identifiers': (device_attr(id, 'identifiers') or []) | map('list') | list,
+  }] -%}
+{%- endfor -%}
+{{ ns.found }}`;
+
+/** What `render_template` prints for that template. */
+const decodeEntityFacts = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(Schema.Struct({ result: Schema.Array(EntityFacts) })),
 );
 
 /** Tool input as JSON; each tool's own schema has already checked it. */
@@ -56,31 +83,50 @@ export default Plugin.define({
           ),
         );
 
-      const configTool = manifest.success.tools.find(
-        (tool) => tool.name === "get_entity_config" && tool.access === "read",
+      const readTools = manifest.success.tools.filter(
+        (tool) => tool.access === "read",
       );
 
-      const readConfig = (call: Tool.Context) => (entityId: string) =>
-        Effect.gen(function* () {
-          if (configTool === undefined) {
-            return yield* new Tool.Error({
-              message: "ha-bridge has no get_entity_config tool",
-            });
-          }
+      const runRead = Effect.fnUntraced(function* (
+        name: string,
+        call: Tool.Context,
+        input: typeof Input.Type,
+      ) {
+        const tool = readTools.find((candidate) => candidate.name === name);
 
-          const stdout = yield* runHaBridge(configTool.argv, {
-            cwd: yield* sessionDirectory(call),
-            stdin: JSON.stringify({
-              domain: entityId.split(".", 1)[0],
-              entity_id: entityId,
-            }),
-            // The prompt waits for this, and a config that can't be read has a name too.
-            timeout: "5 seconds",
-            env: { OPENCODE_SESSION_ID: call.sessionID },
+        if (tool === undefined) {
+          return yield* new Tool.Error({
+            message: `ha-bridge has no ${name} tool`,
           });
+        }
 
-          return (yield* decodeEntityConfig(stdout)).config;
+        return yield* runHaBridge(tool.argv, {
+          cwd: yield* sessionDirectory(call),
+          stdin: JSON.stringify(input),
+          // The prompt waits for this, and what can't be read has a name too.
+          timeout: "5 seconds",
+          env: { OPENCODE_SESSION_ID: call.sessionID },
         });
+      });
+
+      const reads = (call: Tool.Context): HomeAssistantReads => ({
+        config: (entityId) =>
+          runRead("get_entity_config", call, {
+            domain: entityId.split(".", 1)[0] ?? "",
+            entity_id: entityId,
+          }).pipe(
+            Effect.flatMap(decodeEntityConfig),
+            Effect.map(({ config }) => config),
+          ),
+        entities: (entityIds) =>
+          runRead("render_template", call, {
+            template: entityFactsTemplate,
+            variables: { entity_ids: entityIds },
+          }).pipe(
+            Effect.flatMap(decodeEntityFacts),
+            Effect.map(({ result }) => result),
+          ),
+      });
 
       // OpenCode's prompt only shows the action for plugin permissions, so
       // the action names the tool and what it acts on; rules match it with
@@ -97,7 +143,7 @@ export default Plugin.define({
           yield* context.permission.assert({
             sessionID: call.sessionID,
             agent: call.agent,
-            ...(yield* writePermission(tool, input, readConfig(call))),
+            ...(yield* writePermission(tool, input, reads(call))),
             metadata: { command: `ha-bridge ${tool.argv.join(" ")} ${stdin}` },
             source: { type: "tool", messageID: call.messageID, id: call.id },
           });

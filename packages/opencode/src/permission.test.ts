@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import type { Schema } from "effect";
-import { writePermission } from "./permission";
+import {
+  type EntityFacts,
+  type HomeAssistantReads,
+  writePermission,
+} from "./permission";
 
 type JsonObject = Readonly<Record<string, Schema.Json>>;
 
@@ -14,17 +18,50 @@ const configs = new Map<string, JsonObject>([
   ["automation.shared", { use_blueprint: { path: "a/b.yaml", input: {} } }],
 ]);
 
-const readConfig = (entityId: string) => {
-  const config = configs.get(entityId);
+const facts = (
+  entity_id: string,
+  integration: string | null,
+  device_class: string | null = null,
+  ...identifiers: ReadonlyArray<ReadonlyArray<string>>
+): EntityFacts => ({ entity_id, integration, device_class, identifiers });
 
-  return config === undefined
-    ? Effect.fail(`no ${entityId}`)
-    : Effect.succeed(config);
+// The IDs say nothing about what each one is, as the user can rename them.
+const entities = [
+  facts("update.lamp", "esphome"),
+  facts("update.plug", "zha", "firmware", ["zha", "00:11"]),
+  facts("update.app", "hassio", null, ["hassio", "core_mosquitto"]),
+  facts("update.first", "hassio", null, ["hassio", "core"]),
+  facts("update.second", "hassio", null, ["hassio", "supervisor"]),
+  facts("update.third", "hassio", null, ["hassio", "OS"]),
+  facts("update.gone", null),
+  facts("button.home_assistant_restart", "esphome", "restart"),
+  facts("button.big_red", "spook", "restart", ["spook", "homeassistant"]),
+  facts("button.reload", "spook", null, ["spook", "homeassistant"]),
+  facts("button.custom", "template", "restart"),
+];
+
+const reads: HomeAssistantReads = {
+  config: (entityId) => {
+    const config = configs.get(entityId);
+
+    return config === undefined
+      ? Effect.fail(`no ${entityId}`)
+      : Effect.succeed(config);
+  },
+  entities: (entityIds) =>
+    Effect.succeed(
+      entities.filter(({ entity_id }) => entityIds.includes(entity_id)),
+    ),
 };
 
-const permission = (name: string, resource: string, input: JsonObject) =>
+const permission = (
+  name: string,
+  resource: string,
+  input: JsonObject,
+  read = reads,
+) =>
   Effect.runSync(
-    writePermission({ name, resource, alwaysAsk: false }, input, readConfig),
+    writePermission({ name, resource, alwaysAsk: false }, input, read),
   );
 
 const call = (action: string, input: JsonObject = {}) =>
@@ -60,6 +97,11 @@ describe("actions", () => {
         .resources,
     ).toEqual(["ha-bridge_fire_event My_Event"]);
   });
+
+  test("never saves an action that would work as a wildcard", () => {
+    expect(call("light.*").save).toEqual([]);
+    expect(call("button.pres?").save).toEqual([]);
+  });
 });
 
 describe("update.install and button.press targets", () => {
@@ -73,9 +115,14 @@ describe("update.install and button.press targets", () => {
       "comma-separated IDs in data, beside the target",
       {
         target: { entity_id: "update.lamp" },
-        data: { entity_id: "update.plug, update.home_assistant_core_update" },
+        data: { entity_id: "update.plug, update.app" },
       },
-      ["update.lamp", "update.plug", "update.home_assistant_core_update"],
+      ["update.lamp", "update.plug", "update.app"],
+    ],
+    [
+      "an object's keys",
+      { data: { entity_id: { "update.lamp": null, "Update.Plug": {} } } },
+      ["update.lamp", "update.plug"],
     ],
     [
       "every other kind",
@@ -83,19 +130,21 @@ describe("update.install and button.press targets", () => {
         target: { area_id: "kitchen", device_id: ["abc"], floor_id: "ground" },
         data: { label_id: "slow" },
       },
-      ["device:abc", "area:kitchen", "floor:ground", "label:slow"],
+      [
+        "device:abc unchecked",
+        "area:kitchen unchecked",
+        "floor:ground unchecked",
+        "label:slow unchecked",
+      ],
     ],
     [
       "names, all and groups",
       { target: { entity_id: ["Core Update", "all", "group.updates"] } },
-      ["name:core update", "name:all", "group:updates"],
-    ],
-    ["no target", {}, ["none"]],
-    ["an empty list", { target: { entity_id: [] } }, ["none"]],
-    [
-      "unexpected shapes",
-      { target: "update.lamp", data: { entity_id: [1, null] } },
-      ["unknown"],
+      [
+        "name:core update unchecked",
+        "name:all unchecked",
+        "group:updates unchecked",
+      ],
     ],
   ];
 
@@ -113,10 +162,55 @@ describe("update.install and button.press targets", () => {
     }
   });
 
+  const unsaved: ReadonlyArray<[string, JsonObject, string]> = [
+    ["no target", {}, "none"],
+    ["an empty list", { target: { entity_id: [] } }, "none"],
+    [
+      "unexpected shapes",
+      { target: "update.lamp", data: { entity_id: [1, null] } },
+      "unknown",
+    ],
+  ];
+
+  test.each(unsaved)("never saves %s", (_, input, name) => {
+    expect(call("update.install", input)).toMatchObject({
+      resources: [`ha-bridge_call_action update.install ${name} unchecked`],
+      save: [],
+    });
+  });
+
   test("never saves a target that would work as a wildcard", () => {
     expect(
       call("update.install", { target: { area_id: ["*", "hall"] } }).save,
-    ).toEqual(["ha-bridge_call_action update.install area:hall"]);
+    ).toEqual(["ha-bridge_call_action update.install area:hall unchecked"]);
+  });
+
+  test.each([
+    ["update.install", "update.first", " takes-home-assistant-down"],
+    ["update.install", "update.second", " takes-home-assistant-down"],
+    ["update.install", "update.third", " takes-home-assistant-down"],
+    ["update.install", "update.app", ""],
+    ["update.install", "update.gone", " unchecked"],
+    ["update.install", "update.missing", " unchecked"],
+    ["button.press", "button.big_red", " takes-home-assistant-down"],
+    ["button.press", "button.home_assistant_restart", ""],
+    ["button.press", "button.reload", " unchecked"],
+    ["button.press", "button.custom", " unchecked"],
+  ])("%s tells what %s is, whatever its ID", (action, entityId, ending) => {
+    expect(call(action, { target: { entity_id: entityId } }).resources).toEqual(
+      [`ha-bridge_call_action ${action} ${entityId}${ending}`],
+    );
+  });
+
+  test("says when the entities can't be read", () => {
+    expect(
+      permission(
+        "call_action",
+        "action",
+        { action: "update.install", target: { entity_id: "update.lamp" } },
+        { ...reads, entities: () => Effect.fail("no socket") },
+      ).resources,
+    ).toEqual(["ha-bridge_call_action update.install update.lamp unchecked"]);
   });
 });
 
@@ -154,10 +248,48 @@ describe("saving a config", () => {
   });
 
   test("says when the config can't tell", () => {
-    expect(save({ sequence: [{ action: "{{ next }}" }] })).toEqual([
+    for (const action of ["{{ next }}", "hassio.{{ next }}", "h{{ next }}"]) {
+      expect(save({ sequence: [{ action }] })).toEqual([
+        saved,
+        `${saved} unchecked`,
+      ]);
+    }
+
+    expect(save({ sequence: [{ action: "notify.{{ who }}" }] })).toEqual([
       saved,
-      `${saved} unchecked`,
     ]);
+  });
+
+  test("looks through a blueprint's inputs", () => {
+    const blueprint = (input: JsonObject) =>
+      save({ use_blueprint: { path: "a/b.yaml", input } });
+
+    expect(blueprint({ light: "light.hall" })).toEqual([
+      saved,
+      `${saved} blueprint`,
+    ]);
+    // An input can have any name, a key without steps elsewhere included.
+    expect(blueprint({ data: restart.actions })).toEqual(down);
+  });
+
+  test("reads actions on steps only", () => {
+    const named = { action: "{{ next }}", service: "homeassistant.restart" };
+
+    expect(
+      save({
+        triggers: [{ trigger: "event", event_data: named }],
+        conditions: [named],
+        variables: named,
+        sequence: [
+          { action: "notify.phone", data: { actions: [named] } },
+          { wait_for_trigger: [named] },
+          { if: [named], else: [] },
+          { event: "custom", event_data: named },
+        ],
+      }),
+    ).toEqual([saved]);
+
+    expect(save({ sequence: [{ some_day: restart.actions }] })).toEqual(down);
   });
 });
 
@@ -184,7 +316,17 @@ describe("running automations and scripts", () => {
     [
       "automation.trigger",
       { target: { entity_id: "automation.shared" } },
-      "unchecked",
+      "blueprint",
+    ],
+    [
+      "homeassistant.turn_on",
+      { target: { area_id: "living_room" }, data: { entity_id: "all" } },
+      undefined,
+    ],
+    [
+      "homeassistant.turn_on",
+      { target: { area_id: "living_room", entity_id: "script.reboot" } },
+      "takes-home-assistant-down",
     ],
     ["script.lamp", {}, undefined],
     ["script.turn_off", { target: { entity_id: "script.reboot" } }, undefined],
@@ -198,10 +340,13 @@ describe("running automations and scripts", () => {
   test.each(cases)("%s %j", (action, input, ending) => {
     const base = `ha-bridge_call_action ${action}`;
 
+    const resources =
+      ending === undefined ? [base] : [base, `${base} ${ending}`];
+
     expect(call(action, input)).toEqual({
       action: `ha-bridge.write call_action ${action}`,
-      resources: ending === undefined ? [base] : [base, `${base} ${ending}`],
-      save: [base],
+      resources,
+      save: ending === "blueprint" ? resources : [base],
     });
   });
 });
