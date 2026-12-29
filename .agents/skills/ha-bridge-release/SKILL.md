@@ -21,7 +21,7 @@ Then run `mise run version:sync` to pin the client's `@timmo001/effect-ha` depen
 
 Before a release, run `mise run drift:core` against an up-to-date Core checkout (`--core` sets its path; the default is `../core`). It lists actions Core added, removed or changed since `scripts/core-actions.json`, and built-in actions with no effect-ha builder. Cover or ignore each one, then run `mise run drift:core -- --update` to save the snapshot.
 
-Releasing is a public, irreversible publish. Commit, push and create the release only when the user asks for each step, and use their chosen version.
+Pick the next version from the latest release: a breaking change or a feature raises the minor, a fix the patch. A breaking release, one that makes people change their setup, is agreed with the maintainer first.
 
 ## Packaging
 
