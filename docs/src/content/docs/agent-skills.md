@@ -67,17 +67,17 @@ For `update.install` and `button.press`:
 
 - Home Assistant's own are the Core, Supervisor and operating system updates, and restart buttons for Home Assistant or its host. They're told apart by integration and device, so renaming an entity doesn't matter. A device's own restart button isn't one, and neither is one from another integration for the machine Home Assistant runs on, such as Proxmox VE's.
 - A target that isn't one entity ID keeps its kind and ends in `unchecked`: `area:kitchen`, `device:<id>`, `floor:<id>`, `label:<id>`, `group:<name>` for a `group` entity, `name:<text>` for an entity given by name, `none` without a target, and `unknown` for anything else.
-- An entity ends in `unchecked` too when it can't be read, is a template entity, or is another button of Home Assistant's own, such as Spook's reload button.
-- "Always allow" saves only the targets named, and never `none` or `unknown`.
+- An entity ends in `unchecked` too when it can't be read, is a template entity, isn't an update for `update.install` or a button for `button.press`, or is another button of Home Assistant's own, such as Spook's reload button.
+- "Always allow" saves only the targets without an ending.
 
 For automations and scripts:
 
 - One takes Home Assistant down when its config restarts or stops Home Assistant, reboots or shuts down its host, or restores a backup. What it installs with `update.install` or presses with `button.press` is told apart as above.
-- It ends in `blueprint` when it comes from a blueprint and nothing in the blueprint's inputs takes Home Assistant down. The blueprint itself isn't read.
+- It ends in `blueprint` when it comes from a blueprint and nothing in the blueprint's inputs takes Home Assistant down. The blueprint itself isn't read, so an input that's only the name of such an action counts as running it, and an update or button entity as installing or pressing it.
 - It ends in `unchecked` when its config can't be read, has a templated action that could be one of these, or installs or presses something that ends in `unchecked` above, or when `script.turn_on`, `script.toggle` or `automation.trigger` doesn't name one entity ID.
 - The ending is a second resource beside the usual one, and OpenCode needs both allowed.
 - `script.<name>` is read as the script with that entity ID. If you've changed a script's entity ID, its action keeps the old name, so it ends in `unchecked`, or in what another script with that entity ID does.
-- `homeassistant.turn_on` and `homeassistant.toggle` only check scripts named by entity ID, not those in an area, device, floor, label or group.
+- `homeassistant.turn_on` and `homeassistant.toggle` check scripts named by entity ID, and end in `unchecked` for a `group` entity, `all` or an entity given by name, which could be a script. Scripts in an area, device, floor or label aren't checked.
 - Scripts that a config runs aren't looked into, and neither are device actions, such as a button pressed with `type: press` instead of `button.press`.
 
 To be asked every time, use `policies` rather than an `ask` permission: `ask` stops asking after "always allow", and a terminal set to accept permissions by itself accepts it. A denied `experimental.tool.auto` always waits for your answer. This asks before anything that takes Home Assistant down, and before installing or pressing anything that isn't one readable entity:

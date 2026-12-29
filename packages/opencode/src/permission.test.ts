@@ -161,17 +161,15 @@ describe("update.install and button.press targets", () => {
   ];
 
   test.each(cases)("%s", (_, input, names) => {
-    for (const action of ["update.install", "button.press"]) {
-      const resources = names.map(
-        (name) => `ha-bridge_call_action ${action} ${name}`,
-      );
+    const resources = names.map(
+      (name) => `ha-bridge_call_action update.install ${name}`,
+    );
 
-      expect(call(action, input)).toEqual({
-        action: `ha-bridge.write call_action ${action}`,
-        resources,
-        save: resources,
-      });
-    }
+    expect(call("update.install", input)).toEqual({
+      action: "ha-bridge.write call_action update.install",
+      resources,
+      save: resources.filter((resource) => !resource.endsWith(" unchecked")),
+    });
   });
 
   const unsaved: ReadonlyArray<[string, JsonObject, string]> = [
@@ -191,10 +189,12 @@ describe("update.install and button.press targets", () => {
     });
   });
 
-  test("never saves a target that would work as a wildcard", () => {
+  test("saves only the targets without an ending", () => {
     expect(
-      call("update.install", { target: { area_id: ["*", "hall"] } }).save,
-    ).toEqual(["ha-bridge_call_action update.install area:hall unchecked"]);
+      call("update.install", {
+        target: { entity_id: ["update.lamp", "update.first", "update.gone"] },
+      }).save,
+    ).toEqual(["ha-bridge_call_action update.install update.lamp"]);
   });
 
   test.each([
@@ -208,6 +208,7 @@ describe("update.install and button.press targets", () => {
     ["button.press", "button.home_assistant_restart", ""],
     ["button.press", "button.reload", " unchecked"],
     ["button.press", "button.custom", " unchecked"],
+    ["button.press", "update.lamp", " unchecked"],
   ])("%s tells what %s is, whatever its ID", (action, entityId, ending) => {
     expect(call(action, { target: { entity_id: entityId } }).resources).toEqual(
       [`ha-bridge_call_action ${action} ${entityId}${ending}`],
@@ -333,6 +334,42 @@ describe("saving a config", () => {
     ).toEqual([saved, `${saved} blueprint`]);
   });
 
+  test("counts any text in a blueprint's inputs, with one read", () => {
+    const asked: Array<ReadonlyArray<string>> = [];
+
+    const blueprint = (input: JsonObject) =>
+      save(
+        { use_blueprint: { path: "a/b.yaml", input } },
+        {
+          ...reads,
+          entities: (entityIds) => {
+            asked.push(entityIds);
+
+            return reads.entities(entityIds);
+          },
+        },
+      );
+
+    const everyday = [saved, `${saved} blueprint`];
+
+    expect(blueprint({ what: " Homeassistant.Restart" })).toEqual(down);
+    expect(blueprint({ light: { entity_id: "light.hall" } })).toEqual(everyday);
+    expect(asked).toEqual([]);
+
+    expect(
+      blueprint({
+        button: { entity_id: "button.home_assistant_restart" },
+        firmware: ["update.lamp, update.plug"],
+      }),
+    ).toEqual(everyday);
+    expect(asked).toEqual([
+      ["button.home_assistant_restart", "update.lamp", "update.plug"],
+    ]);
+
+    expect(blueprint({ a: { b: ["button.big_red"] } })).toEqual(down);
+    expect(blueprint({ button: "button.missing" })).toEqual(unchecked);
+  });
+
   test("reads actions on steps only", () => {
     const named = { action: "{{ next }}", service: "homeassistant.restart" };
 
@@ -382,6 +419,21 @@ describe("running automations and scripts", () => {
     [
       "homeassistant.turn_on",
       { target: { area_id: "living_room" }, data: { entity_id: "all" } },
+      "unchecked",
+    ],
+    [
+      "homeassistant.toggle",
+      { target: { entity_id: ["light.hall", "Reboot"] } },
+      "unchecked",
+    ],
+    [
+      "homeassistant.turn_on",
+      { target: { entity_id: "group.scripts" } },
+      "unchecked",
+    ],
+    [
+      "homeassistant.turn_on",
+      { target: { area_id: "living_room", device_id: "abc" } },
       undefined,
     ],
     [

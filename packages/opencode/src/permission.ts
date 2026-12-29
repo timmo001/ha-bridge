@@ -171,9 +171,11 @@ const targetNames = (call: JsonObject) => {
 
 const isTemplate = (value: string) => /\{[{%#]/.test(value);
 
+const domainOf = (name: string) => name.split(".", 1)[0];
+
 /** The domains of the actions a step's verdict looks for. */
 const checkedDomains = new Set(
-  [...downActions, ...targetedActions].map((action) => action.split(".", 1)[0]),
+  [...downActions, ...targetedActions].map(domainOf),
 );
 
 /** `notify.{{ who }}` can only be a notify action, whatever it renders to. */
@@ -213,6 +215,33 @@ const stepFindings = (
 };
 
 /**
+ * A blueprint's own steps can run or press whatever its inputs name, so every
+ * string in them counts, at any depth.
+ */
+const inputFindings = (
+  value: Schema.Json | undefined,
+): ReadonlyArray<Finding> => {
+  if (Array.isArray(value)) return value.flatMap(inputFindings);
+
+  if (isObject(value)) return Object.values(value).flatMap(inputFindings);
+
+  if (!Predicate.isString(value)) return [];
+
+  return value.split(",").flatMap((item): ReadonlyArray<Finding> => {
+    const name = normalize(item);
+
+    if (downActions.has(name)) return ["takes-home-assistant-down"];
+
+    // A step's own `button.press` looks like an entity ID too.
+    if (!isEntityId(name) || targetedActions.has(name)) return [];
+
+    return Array.from(targetedActions)
+      .filter((action) => domainOf(action) === domainOf(name))
+      .map((action) => ({ action, name }));
+  });
+};
+
+/**
  * Looks through a config at any depth, but not into scripts it runs. Only the
  * keys known to hold no steps are left out, so new kinds of nesting count.
  */
@@ -221,13 +250,16 @@ const configFindings = (value: Schema.Json): ReadonlyArray<Finding> => {
 
   if (!isObject(value)) return [];
 
+  const blueprint = value["use_blueprint"];
+
   return [
     ...stepFindings(value["action"], value),
     // Older names for a step's action, which Home Assistant still takes.
     ...stepFindings(value["service"], value),
     ...stepFindings(value["service_template"], value),
     // A blueprint's own steps aren't in the config, only its inputs are.
-    ...("use_blueprint" in value ? (["blueprint"] as const) : []),
+    ...(blueprint === undefined ? [] : (["blueprint"] as const)),
+    ...(isObject(blueprint) ? inputFindings(blueprint["input"]) : []),
     ...Object.entries(value).flatMap(([key, child]) => {
       if (stepFreeKeys.has(key)) return [];
 
@@ -243,9 +275,11 @@ const entityVerdict = (
   action: string,
   facts: EntityFacts | undefined,
 ): Verdict => {
-  // A template entity runs steps of its own, which can't be read.
+  // A template entity runs steps of its own, which can't be read, and an
+  // action shouldn't be given another domain's entity.
   if (
     facts === undefined ||
+    domainOf(facts.entity_id) !== domainOf(action) ||
     facts.integration === null ||
     facts.integration === "template"
   ) {
@@ -321,9 +355,10 @@ const runNames = (action: string, input: JsonObject) => {
       return targetNames(input);
     case "homeassistant.turn_on":
     case "homeassistant.toggle":
-      // Areas and the like aren't checked: turning on a room is everyday.
-      return targetNames(input).filter(
-        (name) => isEntityId(name) && name.startsWith("script."),
+      // Areas and the like aren't checked: turning on a room is everyday. A
+      // name is, as ha-bridge looks for it in every domain, scripts included.
+      return targetNames(input).filter((name) =>
+        /^(script\.|name:|group:|unknown$)/.test(name),
       );
     default:
       return action.startsWith("script.") && !idleScriptActions.has(action)
@@ -404,19 +439,16 @@ export const writePermission = Effect.fnUntraced(function* (
       read,
     );
 
-    const targets = judged.map(({ name, verdict }) => ({
-      name,
-      resource: withVerdict(`${base} ${name}`, verdict),
-    }));
-
     return {
       action,
-      resources: targets.map(({ resource }) => resource),
-      // These two would cover calls that have nothing else in common.
+      resources: judged.map(({ name, verdict }) =>
+        withVerdict(`${base} ${name}`, verdict),
+      ),
+      // One with an ending is asked about every time.
       save: save(
-        targets
-          .filter(({ name }) => name !== "unknown" && name !== "none")
-          .map(({ resource }) => resource),
+        judged
+          .filter(({ verdict }) => verdict === "stays-up")
+          .map(({ name }) => `${base} ${name}`),
       ),
     };
   }
