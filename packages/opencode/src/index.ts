@@ -9,29 +9,23 @@ import { Tool } from "@opencode/schema/tool";
 import { Effect, Result, Schema } from "effect";
 import { loadManifest, type ManifestTool, runHaBridge } from "./haBridge";
 import { strictInput } from "./input";
-
-const namespace = "ha-bridge";
+import { namespace, writePermission } from "./permission";
 
 const decodeJson = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Schema.Unknown),
+);
+
+/** What `get_entity_config` prints, as far as permissions read it. */
+const decodeEntityConfig = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(
+    Schema.Struct({ config: Schema.Record(Schema.String, Schema.Json) }),
+  ),
 );
 
 /** Tool input as JSON; each tool's own schema has already checked it. */
 const Input = Schema.Record(Schema.String, Schema.Json);
 
 const decodeInput = Schema.decodeUnknownEffect(Input);
-
-const isNonEmptyString = Schema.is(Schema.NonEmptyString);
-
-/**
- * What the permission covers: the tool, narrowed by its resource input when
- * it names one, so "always allow" on call_action covers one action.
- */
-const permissionTarget = (tool: ManifestTool, input: typeof Input.Type) => {
-  const value = tool.resource === undefined ? undefined : input[tool.resource];
-
-  return isNonEmptyString(value) ? `${tool.name} ${value}` : tool.name;
-};
 
 export default Plugin.define({
   id: "ha-bridge",
@@ -62,6 +56,32 @@ export default Plugin.define({
           ),
         );
 
+      const configTool = manifest.success.tools.find(
+        (tool) => tool.name === "get_entity_config" && tool.access === "read",
+      );
+
+      const readConfig = (call: Tool.Context) => (entityId: string) =>
+        Effect.gen(function* () {
+          if (configTool === undefined) {
+            return yield* new Tool.Error({
+              message: "ha-bridge has no get_entity_config tool",
+            });
+          }
+
+          const stdout = yield* runHaBridge(configTool.argv, {
+            cwd: yield* sessionDirectory(call),
+            stdin: JSON.stringify({
+              domain: entityId.split(".", 1)[0],
+              entity_id: entityId,
+            }),
+            // The prompt waits for this, and a config that can't be read has a name too.
+            timeout: "5 seconds",
+            env: { OPENCODE_SESSION_ID: call.sessionID },
+          });
+
+          return (yield* decodeEntityConfig(stdout)).config;
+        });
+
       // OpenCode's prompt only shows the action for plugin permissions, so
       // the action names the tool and what it acts on; rules match it with
       // `ha-bridge.write *`.
@@ -70,23 +90,18 @@ export default Plugin.define({
         call: Tool.Context,
         input: typeof Input.Type,
         stdin: string,
-      ) => {
-        if (tool.access !== "write") return Effect.void;
+      ) =>
+        Effect.gen(function* () {
+          if (tool.access !== "write") return;
 
-        const target = permissionTarget(tool, input);
-        const resource = `${namespace}_${target}`;
-
-        return context.permission.assert({
-          sessionID: call.sessionID,
-          agent: call.agent,
-          action: `${namespace}.write ${target}`,
-          resources: [resource],
-          // An empty save list keeps "always" from being stored, so the next call asks again.
-          save: tool.alwaysAsk ? [] : [resource],
-          metadata: { command: `ha-bridge ${tool.argv.join(" ")} ${stdin}` },
-          source: { type: "tool", messageID: call.messageID, id: call.id },
+          yield* context.permission.assert({
+            sessionID: call.sessionID,
+            agent: call.agent,
+            ...(yield* writePermission(tool, input, readConfig(call))),
+            metadata: { command: `ha-bridge ${tool.argv.join(" ")} ${stdin}` },
+            source: { type: "tool", messageID: call.messageID, id: call.id },
+          });
         });
-      };
 
       const execute =
         (tool: ManifestTool) =>

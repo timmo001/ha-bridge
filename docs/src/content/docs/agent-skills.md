@@ -49,6 +49,34 @@ The OpenCode plugin in `packages/opencode` adds an `ha-bridge` Code Mode namespa
 
 It reads its tools from `ha-bridge agent tools --json` and runs each with `ha-bridge agent call`, so they always match the `ha-bridge` on your `PATH`. It needs a [running bridge](/running), and leaves the namespace out when the bridge's socket isn't there. Writes, such as `call_action`, ask first, and "always allow" covers one action, event type, config domain or category scope.
 
+Your permission rules can match what a write acts on. The permission's action is `ha-bridge.write` and the tool, and its resources are named like this:
+
+| Call | Resource |
+| --- | --- |
+| Any action | `ha-bridge_call_action light.turn_on` |
+| `update.install` and `button.press`, once for each target | `ha-bridge_call_action update.install update.lamp_firmware` |
+| An automation or script that takes Home Assistant down, when run | `ha-bridge_call_action script.turn_on takes-home-assistant-down` |
+| The same, when saved | `ha-bridge_update_entity_config script takes-home-assistant-down` |
+
+- Actions, entity IDs and other targets are in lower case, however they were typed.
+- A target that isn't one entity ID keeps its kind: `area:kitchen`, `device:<id>`, `floor:<id>`, `label:<id>`, `group:<name>` for a `group` entity, `name:<text>` for an entity given by name, `none` without a target, and `unknown` for anything else. "Always allow" saves only the targets named.
+- An automation or script takes Home Assistant down when its config restarts or stops Home Assistant, reboots or shuts down its host, restores a backup, or installs an update for Home Assistant or for anything that isn't one entity ID. The name is added to the usual one, and OpenCode needs both allowed.
+- It ends in `unchecked` instead when the config can't tell: it can't be read, comes from a blueprint, or names an action with a template, or the call doesn't name one entity ID. Scripts that a config runs aren't looked into.
+
+For example, this always asks before Home Assistant's own updates, and leaves other updates to your other rules:
+
+```json
+{
+  "permissions": [
+    {
+      "action": "ha-bridge.write *",
+      "resource": "ha-bridge_call_action update.install update.home_assistant_*",
+      "effect": "ask"
+    }
+  ]
+}
+```
+
 ## Working on ha-bridge
 
 The repository has its own skills for changing ha-bridge, in `.agents/skills`: adding commands and RPCs, the docs, the `@timmo001/effect-ha` library, releases and reviews. Agents working in a checkout pick them up from there.
