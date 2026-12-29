@@ -13,7 +13,7 @@ compatibility: Requires the ha-bridge CLI and a running bridge (ha-bridge serve,
 
 Home Assistant has tools of its own for agents, through its [MCP server](https://www.home-assistant.io/integrations/mcp_server/). When you have them (names such as `automation__get_config`, `search__search` and `system_log__get_entries`), use one of those first where it does the job, and ha-bridge for the rest. Go by the tools you can see, since each Home Assistant release adds more. Without them, use ha-bridge; don't set the MCP server up unless the user asks.
 
-Seeing them doesn't mean you can use them. The [OpenCode integration](https://github.com/timmo001/ha-integration-opencode) shows its `homeassistant` tools to every session in its folder, but answers only the sessions Home Assistant started. If one says "Only sessions Home Assistant started can use Home Assistant's tools", the rest of that namespace will too, so use ha-bridge instead.
+Seeing them doesn't mean you can use them. The [OpenCode integration](https://github.com/timmo001/ha-integration-opencode) shows its `homeassistant` tools to every session in its folder, but answers only the sessions Home Assistant started. If one says "Only sessions Home Assistant started can use Home Assistant's tools", the rest of that namespace will too. Use the tools of another connection to Home Assistant if you have one, such as a `home-assistant` namespace, and ha-bridge if you don't.
 
 Use ha-bridge even when you have them for:
 
