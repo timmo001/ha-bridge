@@ -55,27 +55,71 @@ Your permission rules can match what a write acts on. The permission's action is
 | --- | --- |
 | Any action | `ha-bridge_call_action light.turn_on` |
 | `update.install` and `button.press`, once for each target | `ha-bridge_call_action update.install update.lamp_firmware` |
+| The same, for Home Assistant's own updates and restart buttons | `ha-bridge_call_action update.install update.home_assistant_core_update takes-home-assistant-down` |
+| The same, for an area or anything else that can't be checked | `ha-bridge_call_action update.install area:kitchen unchecked` |
 | An automation or script that takes Home Assistant down, when run | `ha-bridge_call_action script.turn_on takes-home-assistant-down` |
 | The same, when saved | `ha-bridge_update_entity_config script takes-home-assistant-down` |
+| An automation or script from a blueprint, when run or saved | `ha-bridge_call_action automation.trigger blueprint` |
 
-- Actions, entity IDs and other targets are in lower case, however they were typed.
-- A target that isn't one entity ID keeps its kind: `area:kitchen`, `device:<id>`, `floor:<id>`, `label:<id>`, `group:<name>` for a `group` entity, `name:<text>` for an entity given by name, `none` without a target, and `unknown` for anything else. "Always allow" saves only the targets named.
-- An automation or script takes Home Assistant down when its config restarts or stops Home Assistant, reboots or shuts down its host, restores a backup, or installs an update for Home Assistant or for anything that isn't one entity ID. The name is added to the usual one, and OpenCode needs both allowed.
-- It ends in `unchecked` instead when the config can't tell: it can't be read, comes from a blueprint, or names an action with a template, or the call doesn't name one entity ID. Scripts that a config runs aren't looked into.
+Actions, entity IDs and other targets are in lower case, however they were typed.
 
-For example, this always asks before Home Assistant's own updates, and leaves other updates to your other rules:
+For `update.install` and `button.press`:
+
+- Home Assistant's own are the Core, Supervisor and operating system updates, and restart buttons for Home Assistant or its host. They're told apart by integration and device, so renaming an entity doesn't matter. A device's own restart button isn't one, and neither is one from another integration for the machine Home Assistant runs on, such as Proxmox VE's.
+- A target that isn't one entity ID keeps its kind and ends in `unchecked`: `area:kitchen`, `device:<id>`, `floor:<id>`, `label:<id>`, `group:<name>` for a `group` entity, `name:<text>` for an entity given by name, `none` without a target, and `unknown` for anything else.
+- An entity ends in `unchecked` too when it can't be read, is a template entity, or is another button of Home Assistant's own, such as Spook's reload button.
+- "Always allow" saves only the targets named, and never `none` or `unknown`.
+
+For automations and scripts:
+
+- One takes Home Assistant down when its config restarts or stops Home Assistant, reboots or shuts down its host, restores a backup, or installs an update for Home Assistant or for anything that isn't one entity ID. Here Home Assistant's updates are the ones whose entity ID starts with `update.home_assistant_`, and buttons aren't checked.
+- It ends in `blueprint` when it comes from a blueprint and nothing in the blueprint's inputs takes Home Assistant down. The blueprint itself isn't read.
+- It ends in `unchecked` when its config can't be read or has an action that's a template, or when `script.turn_on`, `script.toggle` or `automation.trigger` doesn't name one entity ID.
+- The ending is a second resource beside the usual one, and OpenCode needs both allowed.
+- `script.<name>` is read as the script with that entity ID. If you've changed a script's entity ID, its action keeps the old name, so it ends in `unchecked`, or in what another script with that entity ID does.
+- `homeassistant.turn_on` and `homeassistant.toggle` only check scripts named by entity ID, not those in an area, device, floor, label or group.
+- Scripts that a config runs aren't looked into.
+
+To be asked every time, use `policies` rather than an `ask` permission: `ask` stops asking after "always allow", and a terminal set to accept permissions by itself accepts it. A denied `experimental.tool.auto` always waits for your answer. This asks before anything that takes Home Assistant down, and before installing or pressing anything that isn't one readable entity:
 
 ```json
 {
-  "permissions": [
+  "policies": [
     {
-      "action": "ha-bridge.write *",
-      "resource": "ha-bridge_call_action update.install update.home_assistant_*",
-      "effect": "ask"
+      "action": "experimental.tool.auto",
+      "resource": "ha-bridge.*:ha-bridge_call_action homeassistant.restart",
+      "effect": "deny"
+    },
+    {
+      "action": "experimental.tool.auto",
+      "resource": "ha-bridge.*:ha-bridge_call_action homeassistant.stop",
+      "effect": "deny"
+    },
+    {
+      "action": "experimental.tool.auto",
+      "resource": "ha-bridge.*:ha-bridge_call_action hassio.host_*",
+      "effect": "deny"
+    },
+    {
+      "action": "experimental.tool.auto",
+      "resource": "ha-bridge.*:ha-bridge_call_action hassio.restore_*",
+      "effect": "deny"
+    },
+    {
+      "action": "experimental.tool.auto",
+      "resource": "ha-bridge.*:ha-bridge_* takes-home-assistant-down",
+      "effect": "deny"
+    },
+    {
+      "action": "experimental.tool.auto",
+      "resource": "ha-bridge.*:ha-bridge_* unchecked",
+      "effect": "deny"
     }
   ]
 }
 ```
+
+The last one covers areas, devices, floors, labels, groups, names, and automations and scripts that can't be checked. To pick some of them, name the kind, such as `ha-bridge.*:ha-bridge_call_action update.install area:*`.
 
 ## Working on ha-bridge
 
