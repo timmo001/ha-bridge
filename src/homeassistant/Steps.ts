@@ -21,8 +21,9 @@ export interface StepsService {
     HomeAssistantError | TargetError
   >;
   // Drops what earlier steps set in the action's domain, then runs `call`.
-  // Neither happens while a step is in flight: that step already chose its
-  // value, and sending it afterwards would undo this action and be remembered.
+  // Neither happens while a step in the same domain is in flight: that step
+  // already chose its value, and sending it afterwards would undo this action
+  // and be remembered. Unstepped domains run without locking.
   readonly perform: <A, E, R>(
     action: string,
     call: Effect.Effect<A, E, R>,
@@ -32,6 +33,8 @@ export interface StepsService {
 // Entities that can't report a value right now are skipped, so one offline
 // light doesn't stop the rest of an area.
 const offline = new Set(["unavailable", "unknown"]);
+
+const domainOf = (name: string) => name.split(".")[0] ?? "";
 
 const memoryKey = (setting: string, entityId: string) =>
   `${setting} ${entityId}`;
@@ -44,10 +47,32 @@ export class Steps extends Context.Service<Steps, StepsService>()("Steps") {
     Effect.gen(function* () {
       const homeAssistant = yield* HomeAssistant;
       const remembered = new Map<string, Remembered>();
-      // One step or other action at a time. A step chooses its value before
-      // Home Assistant answers, so an absolute set has to wait for that send
-      // and then drop it; otherwise the step is applied last and remembered.
-      const lock = yield* Semaphore.make(1);
+
+      // One step or other action at a time in each domain that has steps, for
+      // the reason on `perform`. Other domains take no lock, so an action that
+      // runs for minutes, such as a script, holds up nothing else.
+      const locks = new Map(
+        yield* Effect.forEach(
+          new Set(Object.keys(stepSpecs).map(domainOf)),
+          (domain) =>
+            Effect.map(Semaphore.make(1), (lock) => [domain, lock] as const),
+        ),
+      );
+
+      const withLock =
+        (name: string) =>
+        <A, E, R>(effect: Effect.Effect<A, E, R>) => {
+          const lock = locks.get(domainOf(name));
+
+          return lock === undefined
+            ? effect
+            : Semaphore.withPermit(lock)(effect);
+        };
+
+      const lockSetting = <A, E, R>(
+        effect: Effect.Effect<A, E, R>,
+        request: StepRequest,
+      ) => withLock(request.setting)(effect);
 
       const temperatureStep = homeAssistant.getConfig.pipe(
         Effect.map(({ unit_system }) =>
@@ -130,7 +155,7 @@ export class Steps extends Context.Service<Steps, StepsService>()("Steps") {
             ),
           { concurrency: "unbounded" },
         );
-      }, Semaphore.withPermit(lock));
+      }, lockSetting);
 
       const clearMemory = (action: string) =>
         Effect.sync(() => {
@@ -144,10 +169,7 @@ export class Steps extends Context.Service<Steps, StepsService>()("Steps") {
         });
 
       const perform = <A, E, R>(action: string, call: Effect.Effect<A, E, R>) =>
-        clearMemory(action).pipe(
-          Effect.andThen(call),
-          Semaphore.withPermit(lock),
-        );
+        clearMemory(action).pipe(Effect.andThen(call), withLock(action));
 
       return Steps.of({ step, perform });
     }),
