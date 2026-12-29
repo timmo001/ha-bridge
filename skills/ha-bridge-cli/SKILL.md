@@ -17,11 +17,12 @@ compatibility: Requires the ha-bridge CLI and a running bridge (ha-bridge serve,
 - Subcommands drop the domain from Home Assistant's action names and use hyphens: `cover.close_cover` is `cover close`, `light.turn_on` is `light turn-on` and `media_player.volume_set` is `media_player volume-set`. Check `ha-bridge <domain> --help` for the list.
 - To raise or lower a number by a step, use the step commands, such as `cover increase-position --step 5` or `climate decrease-temperature`, rather than reading the value and setting a new one. They stay in the entity's range and add up quick steps; see `/actions#stepping-a-value`.
 - Never run `ha-bridge setup` for the user. It prompts for a token; ask them to run it.
-- Ask before actions with real-world effects the user didn't request, such as unlocking, opening covers or garage doors, disarming alarms, restarting Home Assistant or running scripts.
+- Ask before actions with real-world effects the user didn't request, such as unlocking, opening covers or garage doors, disarming alarms or running scripts.
+- Always ask right before anything that takes Home Assistant down, and say why and roughly how long it will be away. That covers restarting or stopping it, updates to Core, the Supervisor or the operating system that restart it, and rebooting the machine it runs on. A yes to the work, a release or an install doesn't cover the restart.
 - Ask before `system_log clear` or changing log levels with `logger`. Clearing throws away the evidence a diagnosis needs, and debug levels flood the log.
 - Ask before creating, updating or deleting an automation or script the user didn't ask you to change.
 - Ask before deleting a label or category: it comes off everything that has it. Adding and removing labels, setting categories and moving devices only change what you name.
-- Ask before `update install` on anything the user didn't name. `update list`, `update get` and `update check` only read or refresh, so use them freely; `update check` can take up to two minutes with a Supervisor.
+- Ask before `update install` on anything the user didn't name, and every time when it restarts Home Assistant. `update list`, `update get` and `update check` only read or refresh, so use them freely; `update check` can take up to two minutes with a Supervisor.
 - For how Home Assistant itself behaves, and for writing automations and scripts the current way, use the `home-assistant` skill alongside this one.
 
 ## Find the command
