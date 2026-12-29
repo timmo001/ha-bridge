@@ -11,11 +11,18 @@ type JsonObject = Readonly<Record<string, Schema.Json>>;
 
 const restart = { actions: [{ action: "homeassistant.restart" }] };
 
+const press = (entity_id: string) => ({
+  sequence: [{ action: "button.press", target: { entity_id } }],
+});
+
 const configs = new Map<string, JsonObject>([
   ["script.reboot", restart],
   ["automation.nightly", restart],
   ["script.lamp", { sequence: [{ action: "light.turn_on" }] }],
   ["automation.shared", { use_blueprint: { path: "a/b.yaml", input: {} } }],
+  ["script.press_restart", press("button.homeassistant_restart")],
+  ["script.press_device", press("button.home_assistant_restart")],
+  ["script.press_templated", press("{{ found }}")],
 ]);
 
 const facts = (
@@ -36,6 +43,10 @@ const entities = [
   facts("update.gone", null),
   facts("button.home_assistant_restart", "esphome", "restart"),
   facts("button.big_red", "spook", "restart", ["spook", "homeassistant"]),
+  facts("button.homeassistant_restart", "spook", "restart", [
+    "spook",
+    "homeassistant",
+  ]),
   facts("button.reload", "spook", null, ["spook", "homeassistant"]),
   facts("button.custom", "template", "restart"),
 ];
@@ -67,12 +78,13 @@ const permission = (
 const call = (action: string, input: JsonObject = {}) =>
   permission("call_action", "action", { action, ...input });
 
-const save = (config: JsonObject) =>
-  permission("update_entity_config", "domain", {
-    domain: "script",
-    entity_id: "script.lamp",
-    config,
-  }).resources;
+const save = (config: JsonObject, read = reads) =>
+  permission(
+    "update_entity_config",
+    "domain",
+    { domain: "script", entity_id: "script.lamp", config },
+    read,
+  ).resources;
 
 const saved = "ha-bridge_update_entity_config script";
 
@@ -235,24 +247,67 @@ describe("saving a config", () => {
     );
   });
 
-  test("tells Home Assistant's updates from a device's", () => {
-    const core = "update.home_assistant_core_update";
+  const unchecked = [saved, `${saved} unchecked`];
 
-    expect(save(update({ target: { entity_id: core } }))).toEqual(down);
-    expect(save(update({ entity_id: core }))).toEqual(down);
-    expect(save(update({ target: { area_id: "hall" } }))).toEqual(down);
-    expect(save(update({ target: "{{ found }}" }))).toEqual(down);
+  test("judges what it installs or presses as a call is judged", () => {
+    expect(save(update({ target: { entity_id: "update.first" } }))).toEqual(
+      down,
+    );
+    expect(save(update({ entity_id: "update.first" }))).toEqual(down);
     expect(save(update({ target: { entity_id: "update.lamp" } }))).toEqual([
       saved,
     ]);
+    expect(save(update({ target: { area_id: "hall" } }))).toEqual(unchecked);
+    expect(save(update({ target: "{{ found }}" }))).toEqual(unchecked);
+
+    expect(save(press("button.homeassistant_restart"))).toEqual(down);
+    expect(save(press("button.home_assistant_restart"))).toEqual([saved]);
+    expect(save(press("{{ found }}"))).toEqual(unchecked);
+    expect(
+      save(press("button.home_assistant_restart"), {
+        ...reads,
+        entities: () => Effect.fail("no socket"),
+      }),
+    ).toEqual(unchecked);
+  });
+
+  test("reads every target at once, and only when that can matter", () => {
+    const asked: Array<ReadonlyArray<string>> = [];
+
+    const read: HomeAssistantReads = {
+      ...reads,
+      entities: (entityIds) => {
+        asked.push(entityIds);
+
+        return reads.entities(entityIds);
+      },
+    };
+
+    const both = {
+      sequence: [
+        ...update({ target: { entity_id: "update.lamp" } }).sequence,
+        { if: [], else: press("button.big_red").sequence },
+      ],
+    };
+
+    expect(save({ sequence: [{ action: "light.turn_on" }] }, read)).toEqual([
+      saved,
+    ]);
+    expect(save({ ...both, ...restart }, read)).toEqual(down);
+    expect(asked).toEqual([]);
+
+    expect(save(both, read)).toEqual(down);
+    expect(asked).toEqual([["update.lamp", "button.big_red"]]);
   });
 
   test("says when the config can't tell", () => {
-    for (const action of ["{{ next }}", "hassio.{{ next }}", "h{{ next }}"]) {
-      expect(save({ sequence: [{ action }] })).toEqual([
-        saved,
-        `${saved} unchecked`,
-      ]);
+    for (const action of [
+      "{{ next }}",
+      "hassio.{{ next }}",
+      "button.{{ next }}",
+      "h{{ next }}",
+    ]) {
+      expect(save({ sequence: [{ action }] })).toEqual(unchecked);
     }
 
     expect(save({ sequence: [{ action: "notify.{{ who }}" }] })).toEqual([
@@ -270,6 +325,12 @@ describe("saving a config", () => {
     ]);
     // An input can have any name, a key without steps elsewhere included.
     expect(blueprint({ data: restart.actions })).toEqual(down);
+    expect(
+      blueprint({ tap: press("button.homeassistant_restart").sequence }),
+    ).toEqual(down);
+    expect(
+      blueprint({ tap: press("button.home_assistant_restart").sequence }),
+    ).toEqual([saved, `${saved} blueprint`]);
   });
 
   test("reads actions on steps only", () => {
@@ -328,6 +389,9 @@ describe("running automations and scripts", () => {
       { target: { area_id: "living_room", entity_id: "script.reboot" } },
       "takes-home-assistant-down",
     ],
+    ["script.press_restart", {}, "takes-home-assistant-down"],
+    ["script.press_device", {}, undefined],
+    ["script.press_templated", {}, "unchecked"],
     ["script.lamp", {}, undefined],
     ["script.turn_off", { target: { entity_id: "script.reboot" } }, undefined],
     [

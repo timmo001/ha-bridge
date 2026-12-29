@@ -72,13 +72,13 @@ For `update.install` and `button.press`:
 
 For automations and scripts:
 
-- One takes Home Assistant down when its config restarts or stops Home Assistant, reboots or shuts down its host, restores a backup, or installs an update for Home Assistant or for anything that isn't one entity ID. Here Home Assistant's updates are the ones whose entity ID starts with `update.home_assistant_`, and buttons aren't checked.
+- One takes Home Assistant down when its config restarts or stops Home Assistant, reboots or shuts down its host, or restores a backup. What it installs with `update.install` or presses with `button.press` is told apart as above.
 - It ends in `blueprint` when it comes from a blueprint and nothing in the blueprint's inputs takes Home Assistant down. The blueprint itself isn't read.
-- It ends in `unchecked` when its config can't be read or has an action that's a template, or when `script.turn_on`, `script.toggle` or `automation.trigger` doesn't name one entity ID.
+- It ends in `unchecked` when its config can't be read, has a templated action that could be one of these, or installs or presses something that ends in `unchecked` above, or when `script.turn_on`, `script.toggle` or `automation.trigger` doesn't name one entity ID.
 - The ending is a second resource beside the usual one, and OpenCode needs both allowed.
 - `script.<name>` is read as the script with that entity ID. If you've changed a script's entity ID, its action keeps the old name, so it ends in `unchecked`, or in what another script with that entity ID does.
 - `homeassistant.turn_on` and `homeassistant.toggle` only check scripts named by entity ID, not those in an area, device, floor, label or group.
-- Scripts that a config runs aren't looked into.
+- Scripts that a config runs aren't looked into, and neither are device actions, such as a button pressed with `type: press` instead of `button.press`.
 
 To be asked every time, use `policies` rather than an `ask` permission: `ask` stops asking after "always allow", and a terminal set to accept permissions by itself accepts it. A denied `experimental.tool.auto` always waits for your answer. This asks before anything that takes Home Assistant down, and before installing or pressing anything that isn't one readable entity:
 

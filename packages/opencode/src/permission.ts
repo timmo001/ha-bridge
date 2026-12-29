@@ -173,7 +173,7 @@ const isTemplate = (value: string) => /\{[{%#]/.test(value);
 
 /** The domains of the actions a step's verdict looks for. */
 const checkedDomains = new Set(
-  [...downActions, "update.install"].map((action) => action.split(".", 1)[0]),
+  [...downActions, ...targetedActions].map((action) => action.split(".", 1)[0]),
 );
 
 /** `notify.{{ who }}` can only be a notify action, whatever it renders to. */
@@ -183,51 +183,59 @@ const isOtherDomain = (action: string) => {
   return domain !== undefined && !checkedDomains.has(domain);
 };
 
-const stepVerdict = (
+/** Something installed or pressed, by the name of its target. */
+interface Target {
+  readonly action: string;
+  readonly name: string;
+}
+
+/** What a config shows by itself, and the targets that still need a read. */
+type Finding = Verdict | Target;
+
+const isTarget = (finding: Finding): finding is Target =>
+  !Predicate.isString(finding);
+
+const stepFindings = (
   action: Schema.Json | undefined,
   step: JsonObject,
-): Verdict => {
-  if (!Predicate.isString(action)) return "stays-up";
+): ReadonlyArray<Finding> => {
+  if (!Predicate.isString(action)) return [];
 
   const name = normalize(action);
 
-  if (isTemplate(name)) return isOtherDomain(name) ? "stays-up" : "unchecked";
+  if (isTemplate(name)) return isOtherDomain(name) ? [] : ["unchecked"];
 
-  if (downActions.has(name)) return "takes-home-assistant-down";
+  if (downActions.has(name)) return ["takes-home-assistant-down"];
 
-  return name === "update.install" &&
-    targetNames(step).some(
-      (target) =>
-        !isEntityId(target) || target.startsWith("update.home_assistant_"),
-    )
-    ? "takes-home-assistant-down"
-    : "stays-up";
+  return targetedActions.has(name)
+    ? targetNames(step).map((target) => ({ action: name, name: target }))
+    : [];
 };
 
 /**
  * Looks through a config at any depth, but not into scripts it runs. Only the
  * keys known to hold no steps are left out, so new kinds of nesting count.
  */
-const configVerdict = (value: Schema.Json): Verdict => {
-  if (Array.isArray(value)) return worst(value.map(configVerdict));
+const configFindings = (value: Schema.Json): ReadonlyArray<Finding> => {
+  if (Array.isArray(value)) return value.flatMap(configFindings);
 
-  if (!isObject(value)) return "stays-up";
+  if (!isObject(value)) return [];
 
-  return worst([
-    stepVerdict(value["action"], value),
+  return [
+    ...stepFindings(value["action"], value),
     // Older names for a step's action, which Home Assistant still takes.
-    stepVerdict(value["service"], value),
-    stepVerdict(value["service_template"], value),
+    ...stepFindings(value["service"], value),
+    ...stepFindings(value["service_template"], value),
     // A blueprint's own steps aren't in the config, only its inputs are.
-    "use_blueprint" in value ? "blueprint" : "stays-up",
-    ...Object.entries(value).map(([key, child]) => {
-      if (stepFreeKeys.has(key)) return "stays-up";
+    ...("use_blueprint" in value ? (["blueprint"] as const) : []),
+    ...Object.entries(value).flatMap(([key, child]) => {
+      if (stepFreeKeys.has(key)) return [];
 
       return ownNameKeys.has(key) && isObject(child)
-        ? worst(Object.values(child).map(configVerdict))
-        : configVerdict(child);
+        ? Object.values(child).flatMap(configFindings)
+        : configFindings(child);
     }),
-  ]);
+  ];
 };
 
 /** Whether installing or pressing an entity takes Home Assistant down. */
@@ -262,6 +270,48 @@ const entityVerdict = (
     : "unchecked";
 };
 
+/** Adds each target's verdict, with one read for all of them. */
+const judgeTargets = Effect.fnUntraced(function* (
+  targets: ReadonlyArray<Target>,
+  read: HomeAssistantReads,
+) {
+  const entityIds = new Set(
+    targets.flatMap(({ name }) => (isEntityId(name) ? [name] : [])),
+  );
+
+  const found =
+    entityIds.size === 0
+      ? []
+      : yield* read
+          .entities(Array.from(entityIds))
+          .pipe(Effect.orElseSucceed((): ReadonlyArray<EntityFacts> => []));
+
+  return targets.map(({ action, name }) => ({
+    name,
+    verdict: entityVerdict(
+      action,
+      // What an area or a group holds isn't looked up, so it's never found.
+      found.find((facts) => facts.entity_id === name),
+    ),
+  }));
+});
+
+/** The worst of what configs hold, reading targets only when that can matter. */
+const findingsVerdict = Effect.fnUntraced(function* (
+  findings: ReadonlyArray<Finding>,
+  read: HomeAssistantReads,
+) {
+  const shown = worst(
+    findings.filter((finding) => Predicate.isString(finding)),
+  );
+
+  if (shown === "takes-home-assistant-down") return shown;
+
+  const judged = yield* judgeTargets(findings.filter(isTarget), read);
+
+  return worst([shown, ...judged.map(({ verdict }) => verdict)]);
+});
+
 /** The scripts and automations a call runs, by the names of its targets. */
 const runNames = (action: string, input: JsonObject) => {
   switch (action) {
@@ -288,12 +338,12 @@ const runVerdict = (names: ReadonlyArray<string>, read: HomeAssistantReads) =>
     (name) =>
       isEntityId(name)
         ? read.config(name).pipe(
-            Effect.map(configVerdict),
-            Effect.orElseSucceed((): Verdict => "unchecked"),
+            Effect.map(configFindings),
+            Effect.orElseSucceed((): ReadonlyArray<Finding> => ["unchecked"]),
           )
-        : Effect.succeed<Verdict>("unchecked"),
+        : Effect.succeed<ReadonlyArray<Finding>>(["unchecked"]),
     { concurrency: 5 },
-  ).pipe(Effect.map(worst));
+  ).pipe(Effect.flatMap((found) => findingsVerdict(found.flat(), read)));
 
 const toolVerdict = (
   tool: string,
@@ -306,11 +356,9 @@ const toolVerdict = (
       return runVerdict(runNames(action, input), read);
     case "create_entity_config":
     case "update_entity_config":
-      return Effect.succeed(
-        isObject(input["config"])
-          ? configVerdict(input["config"])
-          : "unchecked",
-      );
+      return isObject(input["config"])
+        ? findingsVerdict(configFindings(input["config"]), read)
+        : Effect.succeed<Verdict>("unchecked");
     default:
       return Effect.succeed<Verdict>("stays-up");
   }
@@ -319,36 +367,6 @@ const toolVerdict = (
 /** A resource, ending in its verdict unless Home Assistant stays up. */
 const withVerdict = (resource: string, verdict: Verdict) =>
   verdict === "stays-up" ? resource : `${resource} ${verdict}`;
-
-/** Each target of an action whose permission names them, with its resource. */
-const targetResources = Effect.fnUntraced(function* (
-  action: string,
-  base: string,
-  input: JsonObject,
-  read: HomeAssistantReads,
-) {
-  const names = targetNames(input);
-  const entityIds = names.filter(isEntityId);
-
-  const found =
-    entityIds.length === 0
-      ? []
-      : yield* read
-          .entities(entityIds)
-          .pipe(Effect.orElseSucceed((): ReadonlyArray<EntityFacts> => []));
-
-  return names.map((name) => ({
-    name,
-    resource: withVerdict(
-      `${base} ${name}`,
-      // What an area or a group holds isn't looked up, so it's never matched.
-      entityVerdict(
-        action,
-        found.find((facts) => facts.entity_id === name),
-      ),
-    ),
-  }));
-});
 
 /**
  * The permission a write asks for: the tool, narrowed by its resource input
@@ -381,7 +399,15 @@ export const writePermission = Effect.fnUntraced(function* (
         resources.filter((resource) => !/[*?]/.test(resource));
 
   if (isAction && targetedActions.has(narrowed)) {
-    const targets = yield* targetResources(narrowed, base, input, read);
+    const judged = yield* judgeTargets(
+      targetNames(input).map((name) => ({ action: narrowed, name })),
+      read,
+    );
+
+    const targets = judged.map(({ name, verdict }) => ({
+      name,
+      resource: withVerdict(`${base} ${name}`, verdict),
+    }));
 
     return {
       action,
