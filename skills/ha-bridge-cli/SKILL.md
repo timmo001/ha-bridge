@@ -7,7 +7,19 @@ compatibility: Requires the ha-bridge CLI and a running bridge (ha-bridge serve,
 
 # ha-bridge CLI
 
-`ha-bridge` keeps one Home Assistant connection per machine and serves it on a Unix socket. Every command except `serve` and `setup` is a small client of that socket. When the agent has an `ha-bridge` Code Mode namespace, prefer its tools for the operations it covers (reading state, search, templates, history, logs, configs, labels and categories, calling actions); the rules below still apply.
+`ha-bridge` keeps one Home Assistant connection per machine and serves it on a Unix socket. Every command except `serve` and `setup` is a small client of that socket. When the agent has an `ha-bridge` Code Mode namespace, prefer its tools to the CLI for the operations it covers (reading state, search, templates, history, logs, configs, labels and categories, calling actions); the rules below still apply.
+
+## Home Assistant's own tools first
+
+Home Assistant has tools of its own for agents, through its [MCP server](https://www.home-assistant.io/integrations/mcp_server/). When you have them (often a `homeassistant` namespace, with names such as `automation__get_config`, `search__search` and `system_log__get_entries`), use one of those first where it does the job, and ha-bridge for the rest. Go by the tools you can see, since each Home Assistant release adds more. Without them, use ha-bridge; don't set the MCP server up unless the user asks.
+
+Use ha-bridge even when you have them for:
+
+- Calling actions. The `ha-bridge` namespace's `call_action` asks for permission by action, so a rule can allow lights and still ask before a restart. Home Assistant's `homeassistant__call_action` has one permission for every action.
+- State history. `history__get_history` reads long-term statistics, not each state change.
+- What they don't cover, such as the logbook, waiting for states or events, categories, updates, and checking a config before saving it.
+
+The rules below about asking first apply whichever tools you use.
 
 ## Rules
 
