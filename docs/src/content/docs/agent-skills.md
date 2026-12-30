@@ -25,7 +25,7 @@ The release tarballs also carry both skills beside the binary, in `skills/ha-bri
 
 The skill needs the `ha-bridge` CLI and a [running bridge](/running). It points agents at these docs, through the docs MCP server when it's connected. It also covers running [inside a Home Assistant app](/configuration#inside-a-home-assistant-app), where the app runs the bridge and there's no systemd.
 
-When an agent also has Home Assistant's own tools, through its [MCP server](https://www.home-assistant.io/integrations/mcp_server/), the skill has it use those first and ha-bridge for what they don't cover, such as state history, the logbook and waiting for a change. Actions still go through ha-bridge, because its permission names each action.
+When an agent also has Home Assistant's own tools, through its [MCP server](https://www.home-assistant.io/integrations/mcp_server/), the skill has it use those first: for automations, scripts, scenes and dashboards, for traces, logs and the logbook, and for updates and backups. ha-bridge does what they don't cover, such as state history, waiting for a change and testing a trigger. Actions still go through ha-bridge, because its permission names each action.
 
 ## home-assistant
 

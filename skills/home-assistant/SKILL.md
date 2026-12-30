@@ -75,19 +75,20 @@ conditions:
 - They often handle edge cases a template would otherwise patch. Entity triggers such as `power.crossed_threshold` ignore changes from `unavailable` or `unknown`, so a device coming back online doesn't fire them; a `numeric_state` trigger needs a template condition on `trigger.from_state` for the same result. Check the trigger's code in `homeassistant/helpers/trigger/` when it matters.
 - Before reaching for a template trigger, condition, value or action, look for a built-in that does the job: a purpose-specific trigger or condition, `numeric_state` or `state` with `attribute`, `for`, `not_from` or `not_to`, a domain's own action rather than a generic one, or a helper entity (such as a threshold, derivative or group). Keep templates for what genuinely needs one, such as message text built from several states.
 - A trigger's `behavior` is `each` (fire for every target entity), `first` (when the first one changes) or `all` (when the last one does). A condition's is `any` or `all`.
-- Before saving, try them on the live home: `ha-bridge condition test '<condition>'` checks a condition now, and `ha-bridge trigger watch '<trigger>'` prints each time a trigger fires. Then check the whole config with `ha-bridge automation config validate -f <file>` (or `script config validate`), which also catches entities and actions that don't exist, and save with `ha-bridge automation config create` or `update`.
+- Before saving, try them on the live home: `ha-bridge condition test '<condition>'` checks a condition now, and `ha-bridge trigger watch '<trigger>'` prints each time a trigger fires. Then check the whole config with `ha-bridge automation config validate -f <file>` (or `script config validate`), which also catches entities and actions that don't exist. Save it with Home Assistant's own `automation__create_automation` or `automation__update_automation` (or the `script__` ones) when you have them, and with `ha-bridge automation config create` or `update` when you don't.
 
 ## Explaining what happened
 
-- Start from the automation's own config (`ha-bridge automation config get <automation>`), which has the exact triggers, offsets and conditions. Don't infer an offset from timings.
-- Then the logbook and history, through `ha-bridge logbook get` and `history get`, for when it ran and what changed.
+- Start from the automation's own config (`automation__get_config`, or `ha-bridge automation config get <automation>`), which has the exact triggers, offsets and conditions. Don't infer an offset from timings.
+- Then its traces, when you have Home Assistant's own tools: `trace__list_traces` lists the last runs with what triggered each one and how it ended, and `trace__get_trace` shows each step, so you see the condition that stopped it. Only a few runs are kept.
+- Then the logbook (`logbook__get_events`, or `ha-bridge logbook get`) for what changed and what caused it: a person, an automation or an action. For a numeric sensor, or for every change of a state, read `ha-bridge history get`.
 - `sun.sun`'s state follows the sun's elevation, which Core only recalculates every few minutes (every 2 near the horizon), so its `last_changed` can be minutes after the real sunrise or sunset. For an event's exact time, read the history of `sensor.sun_next_rising`, `sensor.sun_next_setting`, `sensor.sun_next_dawn` or `sensor.sun_next_dusk`: the value before it moved on to the next day is when the event happened. Sun triggers fire at the calculated time plus any offset, not when `sun.sun` changes.
 - Odd entity states, such as a cover reporting `closing` while its position rises or positions arriving late, come from the integration or the device, not from ha-bridge or the automation. Check the integration's docs page for known limits, and its issues on GitHub.
 
 ## Writing for a real home
 
 - Ask before saving, changing or deleting an automation or script the user didn't ask for, and before running one with real-world effects.
-- `automation config update` and `script config update` replace the whole config. Start from `config get`, change what's needed, and keep the `id` and `alias`.
+- Updating an automation or script replaces the whole config, with Home Assistant's own tools and with ha-bridge. Start from what you read, change what's needed, and keep the `id` and `alias`.
 - Only automations in `automations.yaml` and scripts in `scripts.yaml` can be changed this way. Ones in `configuration.yaml` or packages have to be edited in their files.
 - When an automation picks between two sets of actions, use `if`, `then` and `else` rather than `choose`, as it's easier to read. Keep `choose` for three or more.
 
@@ -101,7 +102,7 @@ Homes with the Spook integration can offer its tools over MCP (a `spook` Code Mo
 
 Say in the proposal what depends on the change and what the checks found, in a line or two. Spook's tools that save, replace or delete don't stand in for the user's approval: propose the change first, the same as with ha-bridge.
 
-Without Spook, search the automations, scripts and dashboards for the entity yourself, and say what you couldn't check.
+Without Spook, Home Assistant's own `search__get_related` lists the automations, scripts, scenes and groups that use an entity, device, area, floor or label. It skips dashboards and disabled automations, so read those yourself. Without either, search the automations, scripts and dashboards yourself. Say what you couldn't check.
 
 ## Labels, categories and areas
 

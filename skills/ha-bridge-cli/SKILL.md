@@ -11,17 +11,39 @@ compatibility: Requires the ha-bridge CLI and a running bridge (ha-bridge serve,
 
 ## Home Assistant's own tools first
 
-Home Assistant has tools of its own for agents, through its [MCP server](https://www.home-assistant.io/integrations/mcp_server/). When you have them (names such as `automation__get_config`, `search__search` and `system_log__get_entries`), use one of those first where it does the job, and ha-bridge for the rest. Go by the tools you can see, since each Home Assistant release adds more. Without them, use ha-bridge; don't set the MCP server up unless the user asks.
+Home Assistant has tools of its own for agents, through its [MCP server](https://www.home-assistant.io/integrations/mcp_server/). When you have them (names such as `automation__get_config`, `search__search` and `system_log__get_entries`), use one of those first where it does the job, and ha-bridge for the rest. Go by the tools you can see, since each Home Assistant release adds more, and its docs have [the full list](https://www.home-assistant.io/integrations/llm/#list-of-home-assistant-ai-tools). Without them, use ha-bridge; don't set the MCP server up unless the user asks.
 
 Seeing them doesn't mean you can use them. The [OpenCode integration](https://github.com/timmo001/ha-integration-opencode) shows its `homeassistant` tools to every session in its folder, but answers only the sessions Home Assistant started. If one says "Only sessions Home Assistant started can use Home Assistant's tools", the rest of that namespace will too. Use the tools of another connection to Home Assistant if you have one, such as a `home-assistant` namespace, and ha-bridge if you don't.
 
+What to reach for, as of Home Assistant 2027.1:
+
+| Job | Home Assistant's tools |
+| --- | --- |
+| Find something, or what uses it | `search__search`, `search__get_related` |
+| Read, create, change or delete automations, scripts and scenes | `automation__*`, `script__*`, `scene__*`, `blueprint__*` |
+| Find out why something ran, or didn't | `trace__list_traces`, `trace__get_trace`, `logbook__get_events` |
+| Find a fault | `system_log__get_entries`, `hassio__get_logs`, `config__get_entity_details`, `repairs__get_issues`, `diagnostics__get_diagnostics`, `logger__set_log_level` |
+| See whether a device is on the network or plugged in | `zeroconf__list_services`, `ssdp__list_devices`, `dhcp__list_devices`, `usb__list_serial_ports` |
+| See updates and their release notes, or make a backup | `update__get_updates`, `update__get_release_notes`, `backup__*`, `marketplace__*` |
+| Change dashboards and their views | `lovelace__*` |
+| Organise areas, floors, labels, devices and entities, and set up integrations and helpers | `config__*` |
+| Energy settings and long-term statistics | `energy__*`, `history__*`, `recorder__*` |
+
+They change things without asking the user first, so take care:
+
+- A change or a delete takes the `config_version` you got when you read the item. When it's refused, someone else changed the item: read it again and make your change to what's there now.
+- `automation__update_automation`, `script__update_script`, `scene__update_scene` and `lovelace__save_dashboard_view` replace the whole thing, so send back everything you read with your change in it.
+- `search__get_related` skips dashboards and disabled automations, so an empty answer doesn't mean nothing uses it.
+- Ask right before what can't be undone, such as deleting a dashboard or a view, correcting or clearing statistics, or signing sessions out.
+- Set a log level back once you have what you need.
+
 Use ha-bridge even when you have them for:
 
-- Calling actions. The `ha-bridge` namespace's `call_action` asks for permission by action, so a rule can allow lights and still ask before a restart. Home Assistant's `homeassistant__call_action` has one permission for every action.
-- State history. `history__get_history` reads long-term statistics, not each state change.
-- What they don't cover, such as the logbook, waiting for states or events, categories, updates, and checking a config before saving it.
+- Calling actions. The `ha-bridge` namespace's `call_action` asks for permission by action, so a rule can allow lights and still ask before a restart. Home Assistant's `homeassistant__call_action` has one permission for every action. Installing an update is an action too.
+- State history. `history__get_history` reads long-term statistics, not each state change, and `logbook__get_events` leaves out numeric sensors.
+- What they don't cover, such as waiting for states or events, testing a trigger or condition, categories, asking for a fresh look for updates, and checking a config for entities that don't exist before saving it.
 
-The rules below about asking first apply whichever tools you use.
+The rules below about asking first apply whichever tools you use. The sections after them are about ha-bridge's own commands: where the table has a tool, use that one and keep the section's advice.
 
 ## Rules
 
