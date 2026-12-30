@@ -5,7 +5,7 @@ description: List, check, install or skip updates.
 
 ## Reading updates
 
-`update list` (`ls`) lists every update Home Assistant offers, as Settings > Updates does: Core, the OS, the Supervisor, apps, device firmware, HACS and every other integration's. Each line has the entity ID, the name, the state (`on` when an update is waiting) and the versions, separated by tabs. `--available` keeps only updates that are waiting and haven't been skipped. A target, such as `--area` or `--label`, narrows the list:
+`update list` (`ls`) lists every update Home Assistant offers, as Settings > Updates does: Core, the OS, the Supervisor, apps, device firmware, the Marketplace and every other integration's. Each line has the entity ID, the name, the state (`on` when an update is waiting) and the versions, separated by tabs. `--available` keeps only updates that are waiting and haven't been skipped. A target, such as `--area` or `--label`, narrows the list:
 
 ```bash
 ha-bridge update list --available
