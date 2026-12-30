@@ -5,7 +5,7 @@
     "": {
       "name": "ha-bridge",
       "dependencies": {
-        "@effect/platform-bun": "4.2.2",
+        "@effect/platform-bun": "4.2.3",
         "@timmo001/effect-ha": "workspace:*",
         "@timmo001/effect-ha-bridge": "workspace:*",
         "effect": "4.2.2",
@@ -26,7 +26,7 @@
       "name": "@timmo001/effect-ha-bridge",
       "version": "1.12.0",
       "dependencies": {
-        "@effect/platform-node-shared": "4.2.2",
+        "@effect/platform-node-shared": "4.2.3",
         "@timmo001/effect-ha": "1.12.0",
       },
       "devDependencies": {
@@ -107,11 +107,11 @@
 
     "@aws/lambda-invoke-store": ["@aws/lambda-invoke-store@0.3.0", "", {}, "sha512-sl4Bm6yiMNYrZKkqqDFWN0UfnWhlS8ivKxrYl+6t0gCLrqr8y3B2IqZZbFRkfaVVp7C/baApyh71P+LeE1A2sQ=="],
 
-    "@effect/platform-bun": ["@effect/platform-bun@4.2.2", "", { "dependencies": { "@effect/platform-node-shared": "4.2.2" }, "peerDependencies": { "effect": "^4.2.2" } }, "sha512-J04zPWXD/M5PnWtPervc2QJx+tNgp8Du/atRtqZoudlAi+wsmhK9NKFXfl6gUn+dZnX0bC7m3paOweBJ6Esx6g=="],
+    "@effect/platform-bun": ["@effect/platform-bun@4.2.3", "", { "dependencies": { "@effect/platform-node-shared": "4.2.3" }, "peerDependencies": { "effect": "^4.2.3" } }, "sha512-gWCSOzTlmqm/tXJAf0tNbxxjHsHHE6ZjlzAXl3oAKoGdjsuLKTmJ/Bqya0UvmPMsmcvkqpNpP9cs+f80u6nq9A=="],
 
     "@effect/platform-node": ["@effect/platform-node@4.1.0", "", { "dependencies": { "@effect/platform-node-shared": "^4.1.0", "undici": "^8.12.2" }, "peerDependencies": { "effect": "^4.1.0", "redis": ">=5.0.0 <7.0.0" } }, "sha512-v+X7moGVF9k5oMVvz0slA+NgtEod+W+oygeI285MDJgSlUCW3JcqElj+cD3rlijFZtpKhC7RLkU1GuCxjGHTpA=="],
 
-    "@effect/platform-node-shared": ["@effect/platform-node-shared@4.2.2", "", { "dependencies": { "@types/ws": "^8.18.2", "ws": "^8.23.1" }, "peerDependencies": { "effect": "^4.2.2" } }, "sha512-Q61yhwkWlxfDVQnkl32talb9ZXkeE+Y9TL3l/3iOrpeaSyAz+s2m3HBKlcj9dREdtcaXc4C2IXmWpWkXw3HC5A=="],
+    "@effect/platform-node-shared": ["@effect/platform-node-shared@4.2.3", "", { "dependencies": { "@types/ws": "^8.18.2", "ws": "^8.23.1" }, "peerDependencies": { "effect": "^4.2.3" } }, "sha512-fjg+9pUEB6X5c7LkWFNfah+g538nZa7t5dYcVCI4e/DGUn+MhARSEjx49lTtRDKzYn1RtvPZg0PG0vHxF86c+g=="],
 
     "@effect/tsgo": ["@effect/tsgo@0.81.1", "", { "optionalDependencies": { "@effect/tsgo-darwin-arm64": "0.81.1", "@effect/tsgo-darwin-x64": "0.81.1", "@effect/tsgo-linux-arm": "0.81.1", "@effect/tsgo-linux-arm64": "0.81.1", "@effect/tsgo-linux-x64": "0.81.1", "@effect/tsgo-win32-arm64": "0.81.1", "@effect/tsgo-win32-x64": "0.81.1" }, "bin": { "effect-tsgo": "dist/effect-tsgo.cjs" } }, "sha512-liAZwhn4FL0bZhk1okjYGDxD37Wl1iZwdH+z/7F1PMwqOTW+CkRP1My5/5sDs5OwNLYJa2oSPemOQJSxVIgH4Q=="],
 
