@@ -2,7 +2,7 @@
 name: home-assistant
 description: Look up how Home Assistant behaves in its docs and source, write automations and scripts the current way, preferring purpose-specific triggers, conditions and actions such as light.turned_on over templates, and organise what you add with labels, categories and areas. Use when explaining why an automation ran, how an integration, trigger, condition, action or entity state works, when writing or changing an automation, script or helper, or when adding or organising devices and entities.
 license: Apache-2.0
-compatibility: Needs search or fetch tools for the docs. Reading and changing a live Home Assistant needs the ha-bridge-cli skill and a running bridge.
+compatibility: Needs search or fetch tools for the docs. Reading and changing a live Home Assistant needs the ha-bridge-cli skill, and a running bridge for what Home Assistant's own MCP tools don't do.
 ---
 
 # Home Assistant
@@ -31,7 +31,7 @@ Use the search and fetch tools you have against the sites below, for example a w
 | Current and former names of a term (service to action, add-on to app) | `https://contributors.home-assistant.io/glossary/` |
 | Developer-facing changes to APIs and behaviour | `https://contributors.home-assistant.io/blog/` |
 
-contributors.home-assistant.io replaced developers.home-assistant.io, whose links redirect there. Add `index.md` to any of its page URLs for Markdown, or read its source in the `home-assistant/contributors.home-assistant.io` repository on GitHub (`src/content/docs/<area>/`, blog posts in `src/content/blog/`) when you have a GitHub tool. Its pages and blog help you find what changed and why, but rely on Core's source for what the code does.
+contributors.home-assistant.io replaced developers.home-assistant.io, whose links redirect there. Add `index.md` to any of its page URLs for Markdown, or read its source in the `home-assistant/contributors.home-assistant.io` repository on GitHub (`src/content/docs/<area>/`, blog posts in `src/content/blog/`) when you have a GitHub tool.
 
 The docs' sources are in the `home-assistant/home-assistant.io` repository on GitHub (`source/_integrations/<domain>.markdown`, `source/_docs/...`), which are easier to read than the HTML when you have a GitHub tool.
 
@@ -45,7 +45,7 @@ Read the tag for the installed version, such as `2026.10.0`, rather than `dev`. 
 
 ## Purpose-specific triggers and conditions
 
-Home Assistant has triggers and conditions named for what they mean, such as `light.turned_on`, `door.opened`, `sun.sunrise` and `light.is_on`, alongside the general `state`, `numeric_state`, `sun` and `template` ones. They read better, take targets (entities, devices, areas, floors and labels) and cover cases that need several general triggers. Prefer them, and fall back to the general ones only when no purpose-specific one fits or the installed Home Assistant doesn't have it.
+Home Assistant has triggers and conditions named for what they mean, such as `light.turned_on`, `door.opened`, `sun.sunrise` and `light.is_on`, alongside the general `state`, `numeric_state`, `sun` and `template` ones. They read better, take targets (entities, devices, areas, floors and labels) and cover cases that need several general triggers. Use the general ones only when none fits or the installed version doesn't have it.
 
 They take a `target` and their settings under `options`:
 
@@ -75,13 +75,14 @@ conditions:
 - They often handle edge cases a template would otherwise patch. Entity triggers such as `power.crossed_threshold` ignore changes from `unavailable` or `unknown`, so a device coming back online doesn't fire them; a `numeric_state` trigger needs a template condition on `trigger.from_state` for the same result. Check the trigger's code in `homeassistant/helpers/trigger/` when it matters.
 - Before reaching for a template trigger, condition, value or action, look for a built-in that does the job: a purpose-specific trigger or condition, `numeric_state` or `state` with `attribute`, `for`, `not_from` or `not_to`, a domain's own action rather than a generic one, or a helper entity (such as a threshold, derivative or group). Keep templates for what genuinely needs one, such as message text built from several states.
 - A trigger's `behavior` is `each` (fire for every target entity), `first` (when the first one changes) or `all` (when the last one does). A condition's is `any` or `all`.
-- Before saving, try them on the live home: `ha-bridge condition test '<condition>'` checks a condition now, and `ha-bridge trigger watch '<trigger>'` prints each time a trigger fires. Then check the whole config with `ha-bridge automation config validate -f <file>` (or `script config validate`), which also catches entities and actions that don't exist. Save it with Home Assistant's own `automation__create_automation` or `automation__update_automation` (or the `script__` ones) when you have them, and with `ha-bridge automation config create` or `update` when you don't.
+- Before saving, try them on the live home: `ha-bridge condition test '<condition>'` checks a condition now, and `ha-bridge trigger watch '<trigger>'` prints each time a trigger fires. Then check the whole config with `ha-bridge automation config validate -f <file>` (or `script config validate`), which also catches entities and actions that don't exist. Save it with Home Assistant's own `automation__create_automation` or `automation__update_automation` (or the `script__` ones) when you have them, and with `ha-bridge automation config create` or `update` when you don't. Saving a config that takes Home Assistant down (one that restarts or stops it, reboots its host, restores a backup, or installs an update or presses a button that does one of those) goes through ha-bridge, whichever tools there are. ha-bridge's save names that in its permission; Home Assistant's tools have one permission for every config.
 
 ## Explaining what happened
 
 - Start from the automation's own config (`automation__get_config`, or `ha-bridge automation config get <automation>`), which has the exact triggers, offsets and conditions. Don't infer an offset from timings.
-- Then its traces, when you have Home Assistant's own tools: `trace__list_traces` lists the last runs with what triggered each one and how it ended, and `trace__get_trace` shows each step, so you see the condition that stopped it. Only a few runs are kept.
-- Then the logbook (`logbook__get_events`, or `ha-bridge logbook get`) for what changed and what caused it: a person, an automation or an action. For a numeric sensor, or for every change of a state, read `ha-bridge history get`.
+- For one that didn't run, check it's on: `automation__list_automations` (or `ha-bridge get automation.<name>`) shows `off` for one that ignores its triggers and `unavailable` for one with an error in its config. A trace marked `not_triggered` is a trigger that noticed a change and didn't fire.
+- Then its traces, when you have Home Assistant's own tools: `trace__list_traces` lists the last runs with what triggered each one and how it ended, and `trace__get_trace` shows each step, so you see the condition that stopped it. Only a few runs are kept, 5 for each way a run can end, and the list can be empty after a restart, so an empty list doesn't mean it never ran.
+- Then the logbook (`logbook__get_events`, or `ha-bridge logbook get`) for what changed and what caused it: a person, an automation or an action. It covers the last 24 hours unless you give a `start_time`. For a numeric sensor, or for every change of a state, read `ha-bridge history get`.
 - `sun.sun`'s state follows the sun's elevation, which Core only recalculates every few minutes (every 2 near the horizon), so its `last_changed` can be minutes after the real sunrise or sunset. For an event's exact time, read the history of `sensor.sun_next_rising`, `sensor.sun_next_setting`, `sensor.sun_next_dawn` or `sensor.sun_next_dusk`: the value before it moved on to the next day is when the event happened. Sun triggers fire at the calculated time plus any offset, not when `sun.sun` changes.
 - Odd entity states, such as a cover reporting `closing` while its position rises or positions arriving late, come from the integration or the device, not from ha-bridge or the automation. Check the integration's docs page for known limits, and its issues on GitHub.
 
@@ -102,7 +103,7 @@ Homes with the Spook integration can offer its tools over MCP (a `spook` Code Mo
 
 Say in the proposal what depends on the change and what the checks found, in a line or two. Spook's tools that save, replace or delete don't stand in for the user's approval: propose the change first, the same as with ha-bridge.
 
-Without Spook, Home Assistant's own `search__get_related` lists the automations, scripts, scenes and groups that use an entity, device, area, floor or label. It skips dashboards and disabled automations, so read those yourself. Without either, search the automations, scripts and dashboards yourself. Say what you couldn't check.
+Without Spook, Home Assistant's own `search__get_related` lists the automations, scripts, scenes and groups that use an entity, device, area, floor or label. It skips dashboards, template helpers and automations disabled in the entity registry, so read those yourself. Without either, search the automations, scripts and dashboards yourself. Say what you couldn't check.
 
 ## Labels, categories and areas
 

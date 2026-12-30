@@ -25,13 +25,13 @@ The release tarballs also carry both skills beside the binary, in `skills/ha-bri
 
 The skill needs the `ha-bridge` CLI and a [running bridge](/running). It points agents at these docs, through the docs MCP server when it's connected. It also covers running [inside a Home Assistant app](/configuration#inside-a-home-assistant-app), where the app runs the bridge and there's no systemd.
 
-When an agent also has Home Assistant's own tools, through its [MCP server](https://www.home-assistant.io/integrations/mcp_server/), the skill has it use those first: for automations, scripts, scenes and dashboards, for traces, logs and the logbook, and for updates and backups. ha-bridge does what they don't cover, such as state history, waiting for a change and testing a trigger. Actions still go through ha-bridge, because its permission names each action.
+When an agent also has Home Assistant's own tools, through its [MCP server](https://www.home-assistant.io/integrations/mcp_server/), the skill has it use those first: for automations, scripts, scenes and dashboards, for traces, logs and the logbook, and for updates and backups. ha-bridge does what they don't cover, such as state history, waiting for a change and testing a trigger. Actions still go through ha-bridge, because its permission names each action. Saving a config that takes Home Assistant down (one that restarts or stops it, reboots its host, restores a backup, or installs an update or presses a button that does one of those) goes through ha-bridge, whichever tools there are. ha-bridge's save names that in its permission; Home Assistant's tools have one permission for every config.
 
 ## home-assistant
 
 `home-assistant` teaches an agent where to look up how Home Assistant behaves, in its docs at home-assistant.io and contributors.home-assistant.io and in Core's source, and to write automations and scripts the current way, preferring purpose-specific triggers and conditions such as `light.turned_on` and `light.is_on`. It also covers explaining why an automation ran when it did, such as reading sun event times from the `sensor.sun_next_*` history rather than `sun.sun`.
 
-It's the reference half of the pair: `ha-bridge-cli` does the reading, testing and saving. It needs search or fetch tools for the docs.
+It's the reference half of the pair: `ha-bridge-cli` covers reading, testing and saving on a live home, with Home Assistant's own tools or ha-bridge. It needs search or fetch tools for the docs.
 
 ## The docs skill
 

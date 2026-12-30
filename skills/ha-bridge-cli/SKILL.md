@@ -11,9 +11,9 @@ compatibility: Requires the ha-bridge CLI and a running bridge (ha-bridge serve,
 
 ## Home Assistant's own tools first
 
-Home Assistant has tools of its own for agents, through its [MCP server](https://www.home-assistant.io/integrations/mcp_server/). When you have them (names such as `automation__get_config`, `search__search` and `system_log__get_entries`), use one of those first where it does the job, and ha-bridge for the rest. Go by the tools you can see, since each Home Assistant release adds more, and its docs have [the full list](https://www.home-assistant.io/integrations/llm/#list-of-home-assistant-ai-tools). Without them, use ha-bridge; don't set the MCP server up unless the user asks.
+Home Assistant has tools of its own for agents, through its [MCP server](https://www.home-assistant.io/integrations/mcp_server/). When you have them (names such as `automation__get_config`, `search__search` and `system_log__get_entries`), use one of those first where it does the job, and ha-bridge for the rest. Go by the tools you can see, since each Home Assistant release adds more, and its docs [list them](https://www.home-assistant.io/integrations/llm/#list-of-home-assistant-ai-tools), though that list can be a release behind. Without them, use ha-bridge; don't set the MCP server up unless the user asks.
 
-Seeing them doesn't mean you can use them. The [OpenCode integration](https://github.com/timmo001/ha-integration-opencode) shows its `homeassistant` tools to every session in its folder, but answers only the sessions Home Assistant started. If one says "Only sessions Home Assistant started can use Home Assistant's tools", the rest of that namespace will too. Use the tools of another connection to Home Assistant if you have one, such as a `home-assistant` namespace, and ha-bridge if you don't.
+Seeing them doesn't mean you can use them. The [OpenCode integration](https://github.com/timmo001/ha-integration-opencode) shows its `homeassistant` tools to every session in its folder, but answers only the ones Home Assistant started. If one says "Only sessions Home Assistant started can use Home Assistant's tools", they all will: use another connection's tools, such as a `home-assistant` namespace, or ha-bridge.
 
 What to reach for, as of Home Assistant 2027.1:
 
@@ -22,7 +22,7 @@ What to reach for, as of Home Assistant 2027.1:
 | Find something, or what uses it | `search__search`, `search__get_related` |
 | Read, create, change or delete automations, scripts and scenes | `automation__*`, `script__*`, `scene__*`, `blueprint__*` |
 | Find out why something ran, or didn't | `trace__list_traces`, `trace__get_trace`, `logbook__get_events` |
-| Find a fault | `system_log__get_entries`, `hassio__get_logs`, `config__get_entity_details`, `repairs__get_issues`, `diagnostics__get_diagnostics`, `logger__set_log_level` |
+| Find a fault | `system_log__get_entries`, `hassio__get_logs` (`system_log__get_logs` without a Supervisor), `config__get_entity_details`, `repairs__get_issues`, `diagnostics__get_diagnostics`, `logger__set_log_level` |
 | See whether a device is on the network or plugged in | `zeroconf__list_services`, `ssdp__list_devices`, `dhcp__list_devices`, `usb__list_serial_ports` |
 | See updates and their release notes, or make a backup | `update__get_updates`, `update__get_release_notes`, `backup__*`, `marketplace__*` |
 | Change dashboards and their views | `lovelace__*` |
@@ -31,17 +31,21 @@ What to reach for, as of Home Assistant 2027.1:
 
 They change things without asking the user first, so take care:
 
-- A change or a delete takes the `config_version` you got when you read the item. When it's refused, someone else changed the item: read it again and make your change to what's there now.
-- `automation__update_automation`, `script__update_script`, `scene__update_scene` and `lovelace__save_dashboard_view` replace the whole thing, so send back everything you read with your change in it.
-- `search__get_related` skips dashboards and disabled automations, so an empty answer doesn't mean nothing uses it.
+- Changing or deleting an automation, script, scene or dashboard view takes the `config_version` you got when you read it. When it's refused, someone else changed the item: read it again and make your change to what's there now. The other tools have no such check, so the last write wins.
+- `automation__update_automation`, `script__update_script`, `scene__update_scene` and `lovelace__save_dashboard_view` replace the whole thing, so send back everything you read with your change in it. `energy__update_preferences` replaces each list it's given, and `vacuum__set_area_mapping` the whole mapping.
+- `config__update_entity_settings`, `config__update_device_settings` and `config__update_area_settings` replace all of an item's labels, and all of its aliases, with the list you send. Read the settings first and send the whole list, or use `ha-bridge label add` and `label remove`, which keep the others.
+- `search__search` looks for your text as one piece of a name, so search for one distinctive word.
+- `search__get_related` skips dashboards, template helpers and automations disabled in the entity registry (ones that are only turned off are listed), so an empty answer doesn't mean nothing uses it.
 - Ask right before what can't be undone, such as deleting a dashboard or a view, correcting or clearing statistics, or signing sessions out.
-- Set a log level back once you have what you need.
+- Read a log level with `logger__get_log_levels` before you change it, and put it back, or set `notset`, once you have what you need.
 
 Use ha-bridge even when you have them for:
 
 - Calling actions. The `ha-bridge` namespace's `call_action` asks for permission by action, so a rule can allow lights and still ask before a restart. Home Assistant's `homeassistant__call_action` has one permission for every action. Installing an update is an action too.
 - State history. `history__get_history` reads long-term statistics, not each state change, and `logbook__get_events` leaves out numeric sensors.
-- What they don't cover, such as waiting for states or events, testing a trigger or condition, categories, asking for a fresh look for updates, and checking a config for entities that don't exist before saving it.
+- What they don't cover, such as waiting for states or events, testing a trigger or condition, setting categories, asking for a fresh look for updates, and checking a config for entities that don't exist before saving it.
+
+Saving a config that takes Home Assistant down (one that restarts or stops it, reboots its host, restores a backup, or installs an update or presses a button that does one of those) goes through ha-bridge, whichever tools there are. ha-bridge's save names that in its permission; Home Assistant's tools have one permission for every config.
 
 The rules below about asking first apply whichever tools you use. The sections after them are about ha-bridge's own commands: where the table has a tool, use that one and keep the section's advice.
 
@@ -56,8 +60,8 @@ The rules below about asking first apply whichever tools you use. The sections a
 - Ask before actions with real-world effects the user didn't request, such as unlocking, opening covers or garage doors, disarming alarms or running scripts.
 - Always ask right before anything that takes Home Assistant down, and say why and roughly how long it will be away. That covers restarting or stopping it, updates to Core, the Supervisor or the operating system that restart it, and rebooting the machine it runs on. A yes to the work, a release or an install doesn't cover the restart.
 - Ask before `system_log clear` or changing log levels with `logger`. Clearing throws away the evidence a diagnosis needs, and debug levels flood the log.
-- Ask before creating, updating or deleting an automation or script the user didn't ask you to change.
-- Ask before deleting a label or category: it comes off everything that has it. Adding and removing labels, setting categories and moving devices only change what you name.
+- Ask before creating, updating or deleting an automation, script, scene or dashboard the user didn't ask you to change.
+- Ask before deleting a label, category, area or floor, or changing an entity ID: it comes off everything that has it, and automations that target it stop working. Adding and removing labels, setting categories and moving devices only change what you name.
 - Ask before `update install` on anything the user didn't name, and every time when it restarts Home Assistant. `update list`, `update get` and `update check` only read or refresh, so use them freely; `update check` can take up to two minutes with a Supervisor.
 - For how Home Assistant itself behaves, and for writing automations and scripts the current way, use the `home-assistant` skill alongside this one.
 
@@ -111,12 +115,10 @@ Home Assistant renders templates on its main thread. While one runs, nothing els
 
 `ha-bridge automation config` and `ha-bridge script config` read and write them as Home Assistant's editors do, and need an admin token.
 
-- To find out why an automation ran when it did, start with `automation config get <automation>`. It prints the exact triggers, offsets, conditions and actions as YAML, so you don't have to infer them from the logbook or history. `--json` adds its `id` and whether it's `editable`.
+- To find out why an automation ran when it did, start with `automation config get <automation>`. It prints the exact triggers, offsets, conditions and actions as YAML. `--json` adds its `id` and whether it's `editable`.
 - `create -f <file>` and `update <automation> -f <file>` take YAML or JSON, or `-f -` for stdin. Home Assistant validates the config and refuses mistakes, saying why. `update` replaces the whole config, so start from `config get` and keep its `id` and `alias`.
-- Before saving, run `validate -f <file>`. Saving only catches what Home Assistant's schema rejects; `validate` also lists the entities, actions, devices, areas, floors and labels the config names that don't exist, which Spook would otherwise flag after saving. It exits 1 on any problem, and doesn't need an admin token.
+- Before saving, run `validate -f <file>`. Saving only catches what Home Assistant's schema rejects; `validate` also lists the entities, actions, devices, areas, floors and labels the config names that don't exist. It exits 1 on any problem, and doesn't need an admin token.
 - Try triggers and conditions before saving: `trigger watch '<trigger>'` and `condition test '<condition>'`.
-- When writing or changing a config, use Home Assistant's built-in triggers, conditions and actions before templates. The `home-assistant` skill covers which ones exist.
-- A new automation or script isn't done when `create` succeeds: give it its labels, category and area too (see Labels, categories and areas below).
 - Only automations in `automations.yaml` and scripts in `scripts.yaml` can be changed. Others exit 1 saying so; edit them where they're defined.
 
 ## Labels, categories and areas
