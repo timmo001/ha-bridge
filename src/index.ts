@@ -229,6 +229,15 @@ class CommandError extends Data.TaggedError("CommandError")<{
   readonly message: string;
 }> {}
 
+// Only a failed open means the bridge never got the call. After that, an action
+// may have run before the bridge went away.
+const bridgeFailure = (path: string, { message, reason }: RpcClientError) =>
+  Predicate.isTagged(reason, "SocketOpenError")
+    ? `Could not reach the bridge at ${path} (is ha-bridge serve running?): ${message}`
+    : `Lost the bridge at ${path} before it answered. If this was an action, it may or may not have run, so check before running it again: ${
+        Predicate.isTagged(reason, "RpcClientDefect") ? reason.message : message
+      }`;
+
 // Runs a client effect against the bridge socket, explaining connection failures.
 const withBridge = <A, E, R>(
   effect: Effect.Effect<A, E | RpcClientError, R | BridgeClient>,
@@ -239,12 +248,7 @@ const withBridge = <A, E, R>(
     return yield* effect.pipe(
       Effect.catchIf(
         (error) => error instanceof RpcClientError,
-        (error) =>
-          Effect.fail(
-            new CommandError({
-              message: `Could not reach the bridge at ${path} (is ha-bridge serve running?): ${error.message}`,
-            }),
-          ),
+        (error) => failWith(bridgeFailure(path, error)),
       ),
       Effect.provide(BridgeClient.layer(path)),
     );
