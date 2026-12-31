@@ -63,6 +63,27 @@ Your permission rules can match what a write acts on. The permission's action is
 
 Actions, entity IDs and other targets are in lower case, however they were typed.
 
+**Check your older rules for `update.install` and `button.press`.** Their resources used to end at the action, and now name the target too. A rule for exactly `ha-bridge_call_action update.install` or `ha-bridge_call_action button.press` no longer matches: an `allow` asks again, and a `deny` no longer blocks. End the resource in a space and `*` to cover every target:
+
+```json
+{
+  "permissions": [
+    {
+      "action": "ha-bridge.write *",
+      "resource": "ha-bridge_call_action update.install *",
+      "effect": "deny"
+    },
+    {
+      "action": "ha-bridge.write *",
+      "resource": "ha-bridge_call_action button.press *",
+      "effect": "deny"
+    }
+  ]
+}
+```
+
+An `allow` written this way covers Home Assistant's own updates and restart buttons as well.
+
 For `update.install` and `button.press`:
 
 - Home Assistant's own are the Core, Supervisor and operating system updates, and restart buttons for Home Assistant or its host. They're told apart by integration and device, so renaming an entity doesn't matter. A device's own restart button isn't one, and neither is one from another integration for the machine Home Assistant runs on, such as Proxmox VE's.
