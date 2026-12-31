@@ -9,11 +9,13 @@ import {
   Fiber,
   FileSystem,
   Layer,
+  Predicate,
   Scope,
   Stream,
 } from "effect";
 import { RpcGroup, RpcSerialization, RpcServer } from "effect/rpc";
 import { RpcClientError } from "effect/rpc/RpcClientError";
+import type { FromClientEncoded } from "effect/rpc/RpcMessage";
 import { BridgeClient } from "./BridgeClient.js";
 import { BridgeRpcs } from "./Rpcs.js";
 
@@ -169,5 +171,55 @@ describe("BridgeClient", () => {
 
     expect(result).toBe("done");
     expect(error).toEqual(new HomeAssistantError({ message: "refused" }));
+  });
+
+  test("a failure reply without a cause fails only its own call", async () => {
+    const [malformed, next] = await Effect.runPromise(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+
+        const directory = yield* fs.makeTempDirectoryScoped({
+          prefix: "ha-bridge-client-",
+        });
+
+        const path = `${directory}/bridge.sock`;
+
+        yield* Effect.acquireRelease(
+          Effect.sync(() =>
+            Bun.listen({
+              unix: path,
+              socket: {
+                data: (socket, data) => {
+                  for (const line of data.toString().trim().split("\n")) {
+                    const message: FromClientEncoded = JSON.parse(line);
+
+                    if (!Predicate.isTagged(message, "Request")) continue;
+
+                    const exit = line.includes("test.malformed")
+                      ? '{"_tag":"Failure"}'
+                      : '{"_tag":"Success","value":"done"}';
+
+                    socket.write(
+                      `{"_tag":"Exit","requestId":${JSON.stringify(message.id)},"exit":${exit}}\n`,
+                    );
+                  }
+                },
+              },
+            }),
+          ),
+          (server) => Effect.sync(() => server.stop(true)),
+        );
+
+        return yield* Effect.flatMap(Effect.service(BridgeClient), (client) =>
+          Effect.all([
+            Effect.exit(client.CallAction({ action: "test.malformed" })),
+            client.CallAction({ action: "test.ok" }),
+          ]),
+        ).pipe(Effect.provide(BridgeClient.layer(path)));
+      }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
+    );
+
+    expect(Exit.isFailure(malformed)).toBe(true);
+    expect(next).toBe("done");
   });
 });

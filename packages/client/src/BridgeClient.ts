@@ -8,10 +8,12 @@ import { BridgeRpcs } from "./Rpcs.js";
 // A stopping bridge interrupts the calls it's running and sends that as their
 // exit. Left alone, it would interrupt the caller, which error handling doesn't
 // catch. The caller's own interruptions never get here: the client has dropped
-// the call by the time the bridge answers.
+// the call by the time the bridge answers. The reply hasn't been decoded yet,
+// and throwing here would end the client rather than fail the call.
 const failStoppedCall = (response: FromServerEncoded): FromServerEncoded =>
   Predicate.isTagged(response, "Exit") &&
   Predicate.isTagged(response.exit, "Failure") &&
+  Array.isArray(response.exit.cause) &&
   response.exit.cause.length > 0 &&
   response.exit.cause.every(Predicate.isTagged("Interrupt"))
     ? {
