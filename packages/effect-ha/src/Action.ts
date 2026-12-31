@@ -1373,6 +1373,41 @@ export const Image = {
     onTarget("image.snapshot", target, { filename }),
 };
 
+// `select_next` and `select_previous` stop at the end of the collection by
+// default; `wrap` goes round to the other end instead.
+export const CollectionImageStepOptions = Schema.Struct({
+  wrap: Schema.optionalKey(Schema.Boolean),
+});
+
+export type CollectionImageStepOptions = typeof CollectionImageStepOptions.Type;
+
+// `media_content_id` is the media source ID of an image, which doesn't have to
+// be in the collection. `media_content_type` is its type, such as `image/jpeg`.
+export const CollectionImageMedia = Schema.Struct({
+  media_content_id: Schema.String,
+  media_content_type: Schema.String,
+});
+
+export type CollectionImageMedia = typeof CollectionImageMedia.Type;
+
+// Changes what an Image Collection helper's image entity shows. Needs Home
+// Assistant 2027.1 or newer.
+export const CollectionImage = {
+  selectImage: (target: Target, image: CollectionImageMedia) =>
+    onTarget("collection_image.select_image", target, { image }),
+  selectFirst: (target: Target) =>
+    onTarget("collection_image.select_first", target),
+  selectLast: (target: Target) =>
+    onTarget("collection_image.select_last", target),
+  selectNext: (target: Target, options?: CollectionImageStepOptions) =>
+    onTarget("collection_image.select_next", target, { wrap: options?.wrap }),
+  selectPrevious: (target: Target, options?: CollectionImageStepOptions) =>
+    onTarget("collection_image.select_previous", target, {
+      wrap: options?.wrap,
+    }),
+  shuffle: (target: Target) => onTarget("collection_image.shuffle", target),
+};
+
 export const ImageProcessing = {
   scan: (target: Target) => onTarget("image_processing.scan", target),
 };

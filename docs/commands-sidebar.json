@@ -53,6 +53,7 @@
   "/commands/conversation",
   "/commands/ai-task",
   "/commands/image",
+  "/commands/collection-image",
   "/commands/image-processing",
   "/commands/device-tracker",
   "/commands/alert",

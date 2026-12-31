@@ -62,6 +62,7 @@ Each command has its own page with its help, as `ha-bridge <command> --help` pri
 | [`conversation`](/commands/conversation) | None |
 | [`ai_task`](/commands/ai-task) | None |
 | [`image`](/commands/image) | None |
+| [`collection_image`](/commands/collection-image) | None |
 | [`image_processing`](/commands/image-processing) | None |
 | [`device_tracker`](/commands/device-tracker) | None |
 | [`alert`](/commands/alert) | None |
@@ -182,6 +183,7 @@ SUBCOMMANDS
   conversation        Conversation actions
   ai_task             AI task actions
   image               Image actions
+  collection_image    Image Collection actions. Needs Home Assistant 2027.1 or newer
   image_processing    Image processing actions
   device_tracker      Device tracker actions
   alert               Alert actions

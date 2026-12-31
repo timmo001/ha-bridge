@@ -140,6 +140,18 @@
   "climate.toggle": [],
   "cloud.remote_connect": [],
   "cloud.remote_disconnect": [],
+  "collection_image.shuffle": [],
+  "collection_image.select_first": [],
+  "collection_image.select_last": [],
+  "collection_image.select_next": [
+    "wrap"
+  ],
+  "collection_image.select_previous": [
+    "wrap"
+  ],
+  "collection_image.select_image": [
+    "image"
+  ],
   "command_line.reload": [],
   "conversation.process": [
     "agent_id",

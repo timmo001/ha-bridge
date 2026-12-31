@@ -31,6 +31,8 @@ import {
   Calendar,
   CalendarActions,
   Climate,
+  CollectionImage,
+  type CollectionImageStepOptions,
   Conversation,
   Counter,
   DateEntity,
@@ -3911,6 +3913,87 @@ const image = domainCommand("image", undefined, "Image actions", [
   ),
 ]);
 
+const collectionImageStepCommand = (
+  name: string,
+  toAction: (target: Target, options: CollectionImageStepOptions) => Action,
+  description: string,
+) =>
+  Command.make(
+    name,
+    {
+      wrap: optionalFlag(
+        Flag.Boolean("wrap"),
+        "Wrap round at the end (default: stops there)",
+      ),
+      target: targetConfig("image"),
+    },
+    (input) =>
+      callAction(
+        toAction(toTarget("image", input.target), {
+          wrap: Option.getOrUndefined(input.wrap),
+        }),
+      ).pipe(withBridge),
+  ).pipe(Command.withDescription(description));
+
+const collectionImage = domainCommand(
+  "collection_image",
+  undefined,
+  "Image Collection actions. Needs Home Assistant 2027.1 or newer",
+  [
+    Command.make(
+      "select-image",
+      {
+        media_content_id: Argument.String("content_id").pipe(
+          Argument.withDescription(
+            "Media source ID of the image, such as media-source://media_source/local/beach.jpg",
+          ),
+        ),
+        media_content_type: Flag.String("content-type").pipe(
+          Flag.withDescription("Type of the image, such as image/png"),
+          Flag.withDefault("image/jpeg"),
+        ),
+        target: targetConfig("image"),
+      },
+      ({ target, ...media }) =>
+        callAction(
+          CollectionImage.selectImage(toTarget("image", target), media),
+        ).pipe(withBridge),
+    ).pipe(
+      Command.withDescription(
+        "Show an image, which doesn't have to be in the collection",
+      ),
+    ),
+    entityActionCommand(
+      "image",
+      "select-first",
+      CollectionImage.selectFirst,
+      "Show the first image",
+    ),
+    entityActionCommand(
+      "image",
+      "select-last",
+      CollectionImage.selectLast,
+      "Show the last image",
+    ),
+    collectionImageStepCommand(
+      "select-next",
+      CollectionImage.selectNext,
+      "Show the next image",
+    ),
+    collectionImageStepCommand(
+      "select-previous",
+      CollectionImage.selectPrevious,
+      "Show the previous image",
+    ),
+    entityActionCommand(
+      "image",
+      "shuffle",
+      CollectionImage.shuffle,
+      "Show a random image",
+    ),
+  ],
+);
+
 const imageProcessing = domainCommand(
   "image_processing",
   undefined,
@@ -6873,6 +6956,7 @@ const commands = [
   conversation,
   aiTask,
   image,
+  collectionImage,
   imageProcessing,
   deviceTracker,
   alert,

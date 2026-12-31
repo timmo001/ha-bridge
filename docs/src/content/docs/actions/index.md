@@ -93,7 +93,7 @@ The last two rows use Home Assistant's own step actions unless `--step` is given
 | [To-do lists](/actions/todo-lists) | `todo` | None | Read, add, change and remove items |
 | [Calendars and weather](/actions/calendars) | `calendar`, `weather` | None | Read and add events, read forecasts |
 | [Conversation and AI tasks](/actions/conversation) | `conversation`, `ai_task` | None | Talk to agents, generate data and images |
-| [Images and device trackers](/actions/images) | `image`, `image_processing`, `device_tracker` | None | Save images, scan and report locations |
+| [Images and device trackers](/actions/images) | `image`, `collection_image`, `image_processing`, `device_tracker` | None | Save and step through images, scan and report locations |
 | [Alerts and utility meters](/actions/alerts) | `alert`, `utility_meter` | None | Acknowledge alerts, reset and calibrate meters |
 | [System](/actions/system) | `logbook`, `system_log`, `logger`, `recorder`, `frontend`, `lovelace`, `backup`, `wake_on_lan`, `cloud`, `ffmpeg`, `google_assistant` | `wol` | Logs, log levels, history, themes, backups, wake on LAN, cloud, FFmpeg and Google Assistant |
 | [Shell, REST and Python commands](/actions/commands) | `shell_command`, `rest_command`, `python_script` | None | Run configured commands and scripts, with their results |
