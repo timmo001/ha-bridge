@@ -47,7 +47,7 @@ The OpenCode plugin in `packages/opencode` adds an `ha-bridge` Code Mode namespa
 }
 ```
 
-It reads its tools from `ha-bridge agent tools --json` and runs each with `ha-bridge agent call`, so they always match the `ha-bridge` on your `PATH`. It needs a [running bridge](/running), and leaves the namespace out when the bridge's socket isn't there. Writes, such as `call_action`, ask first, and "always allow" covers one action, event type, config domain or category scope.
+It reads its tools from `ha-bridge agent tools --json` and runs each with `ha-bridge agent call`, so they always match the `ha-bridge` on your `PATH`. It needs a [running bridge](/running), and leaves the namespace out when the bridge's socket isn't there. Each write, such as `call_action`, checks a permission, so your rules can ask about it or deny it. OpenCode allows it unless a rule says otherwise. "Always allow" covers one action, event type, config domain or category scope.
 
 Your permission rules can match what a write acts on. The permission's action is `ha-bridge.write` and the tool, and its resources are named like this:
 
@@ -63,7 +63,7 @@ Your permission rules can match what a write acts on. The permission's action is
 
 Actions, entity IDs and other targets are in lower case, however they were typed.
 
-**Check your older rules for `update.install` and `button.press`.** Their resources used to end at the action, and now name the target too. A rule for exactly `ha-bridge_call_action update.install` or `ha-bridge_call_action button.press` no longer matches: an `allow` asks again, and a `deny` no longer blocks. End the resource in a space and `*` to cover every target:
+**Check your older rules for `update.install` and `button.press`.** Their resources used to end at the action, and now name the target too. A rule for exactly `ha-bridge_call_action update.install` or `ha-bridge_call_action button.press` no longer matches anything, so your other rules decide instead. A `deny` no longer blocks: the call runs unless another rule asks or denies, because OpenCode's agents allow by default. An `allow`, or an "always allow" you gave before, no longer applies. End the resource in a space and `*` to cover every target, and put a `deny` after any broader `allow`, because the last matching rule wins:
 
 ```json
 {
