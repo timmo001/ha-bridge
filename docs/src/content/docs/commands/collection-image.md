@@ -36,7 +36,7 @@ ARGUMENTS
   entity_id... string    Entity ID, with or without the image. prefix; repeat for more (optional)
 
 FLAGS
-  --content-type string      Type of the image, such as image/png (default: "image/jpeg")
+  --content-type string      Content type to send; Home Assistant works the real one out itself (default: "image/jpeg")
   --entity string            Entity ID or name; repeat for more
   --device string            Device ID or name; repeat for more
   --area string              Area ID or name; repeat for more

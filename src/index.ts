@@ -3949,7 +3949,9 @@ const collectionImage = domainCommand(
           ),
         ),
         media_content_type: Flag.String("content-type").pipe(
-          Flag.withDescription("Type of the image, such as image/png"),
+          Flag.withDescription(
+            "Content type to send; Home Assistant works the real one out itself",
+          ),
           Flag.withDefault("image/jpeg"),
         ),
         target: targetConfig("image"),

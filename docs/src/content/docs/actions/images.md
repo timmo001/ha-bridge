@@ -25,7 +25,7 @@ ha-bridge collection_image shuffle holiday_photos
 ha-bridge collection_image select-image media-source://media_source/local/beach.jpg holiday_photos
 ```
 
-`select-next` and `select-previous` stop at the end of the collection; `--wrap` goes round to the other end instead. `select-image` takes the media source ID of any image, in the collection or not. Pass `--content-type` when it isn't a JPEG.
+`select-next` and `select-previous` stop at the end of the collection; `--wrap` goes round to the other end instead. `select-image` takes the media source ID of any image, in the collection or not. Home Assistant requires a content type but works the real one out itself, so `--content-type` can be left at its default.
 
 ## Device trackers
 
