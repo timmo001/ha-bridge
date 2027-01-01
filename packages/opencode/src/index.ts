@@ -80,7 +80,10 @@ export default Plugin.define({
   id: "ha-bridge",
   effect: (context) =>
     Effect.gen(function* () {
-      if (Bun.which("ha-bridge") === null) return;
+      // The PATH haBridge.ts starts it with.
+      const PATH = process.env["PATH"] ?? "";
+
+      if (Bun.which("ha-bridge", { PATH }) === null) return;
 
       const manifest = yield* loadManifest.pipe(Effect.result);
 
