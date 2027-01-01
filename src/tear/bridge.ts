@@ -113,6 +113,8 @@ export interface Snapshot {
   readonly up: boolean;
   /** Why the client got no answer while the bridge was up. */
   readonly clientLost: string | null;
+  /** Why a new client got no answer from a bridge that had just started. */
+  readonly newClientLost: string | null;
   readonly running: ReadonlyArray<{
     readonly id: number;
     readonly action: string;
@@ -259,6 +261,8 @@ export class BridgeApp {
 
   private clientLost: string | null = null;
 
+  private newClientLost: string | null = null;
+
   /** Whether the bridge was away at any point, so reads could have failed. */
   private outages = 0;
 
@@ -361,7 +365,11 @@ export class BridgeApp {
 
       if (!settled) return;
 
-      if (this.bridge !== undefined && this.clientLost === null) {
+      if (
+        this.bridge !== undefined &&
+        this.clientLost === null &&
+        this.newClientLost === null
+      ) {
         this.clientLost = await this.ping();
       }
 
@@ -384,6 +392,7 @@ export class BridgeApp {
     return {
       up: this.bridge !== undefined,
       clientLost: this.clientLost,
+      newClientLost: this.newClientLost,
       running: Array.from(this.homeAssistant.running, ([id, { action }]) => ({
         id,
         action,
@@ -508,7 +517,7 @@ export class BridgeApp {
 
     while (lost !== null) {
       if (performance.now() > end) {
-        this.clientLost = lost;
+        this.newClientLost = lost;
 
         return;
       }

@@ -83,10 +83,19 @@ export default test<Act, undefined, { bridge: typeof bridge }>({
     w.hosts.bridge.send(action);
   },
   check(w) {
-    const { up, clientLost, running, calls, takenDownBy, values, expected } =
-      w.snapshots.bridge;
+    const {
+      up,
+      clientLost,
+      newClientLost,
+      running,
+      calls,
+      takenDownBy,
+      values,
+      expected,
+    } = w.snapshots.bridge;
 
     expect(takenDownBy, "asks-before-home-assistant-goes-down").toEqual([]);
+    assert(newClientLost === null, "new-client-works", newClientLost ?? "");
     assert(clientLost === null, "client-still-works", clientLost ?? "");
 
     for (const call of calls) {
@@ -128,6 +137,10 @@ export default test<Act, undefined, { bridge: typeof bridge }>({
       if (act.op !== "notify" && act.op !== "long") continue;
 
       assert(asked <= 1 && (state !== "ok" || asked === 1), "runs-once", what);
+
+      if (from === "client" && message.includes("SocketOpenError")) {
+        assert(asked === 0, "never-asked-if-not-reached", what);
+      }
 
       if (from === "agent" && state === "failed" && asked === 1) {
         assert(
