@@ -61,9 +61,11 @@ export type Category = typeof Category.Type;
 // The registry fields of an entity that labels, categories and areas
 // change, from `config/entity_registry/get_entries` and `update`.
 // `categories` maps each scope to a category ID. `area_id` is the entity's
-// own area; without one, it follows its device's.
+// own area; without one, it follows its device's. `unique_id` should be text,
+// but Home Assistant keeps whatever an integration gave.
 export const EntityRegistryEntry = Schema.Struct({
   entity_id: Schema.String,
+  unique_id: Schema.optionalKey(Schema.Unknown),
   name: OptionalString,
   original_name: OptionalString,
   device_id: OptionalString,

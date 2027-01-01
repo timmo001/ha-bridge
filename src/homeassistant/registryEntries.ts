@@ -7,6 +7,7 @@ import {
   type Label,
 } from "@timmo001/effect-ha";
 import type { RegistryEntry } from "@timmo001/effect-ha-bridge";
+import { Predicate } from "effect";
 
 // The names a registry entry shows for the IDs it holds.
 export interface RegistryNames {
@@ -48,6 +49,7 @@ export const entityRegistryEntry = (
 ): RegistryEntry => ({
   kind: "entity",
   id: entry.entity_id,
+  unique_id: Predicate.isString(entry.unique_id) ? entry.unique_id : null,
   name: entry.name ?? entry.original_name ?? null,
   area: areaOf(entry.area_id, names),
   device_id: entry.device_id ?? null,

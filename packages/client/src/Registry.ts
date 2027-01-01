@@ -22,6 +22,10 @@ export type RegistryKind = typeof RegistryKind.Type;
 export const RegistryEntry = Schema.Struct({
   kind: RegistryKind,
   id: Schema.String,
+  // The ID its integration gave it, which stays when the entity ID changes.
+  // A script's is the name of its action. Null when it isn't text. Only for
+  // entities.
+  unique_id: Schema.optionalKey(Schema.NullOr(Schema.String)),
   // The name set in Home Assistant, else the integration's; null when it
   // has neither.
   name: Schema.NullOr(Schema.String),

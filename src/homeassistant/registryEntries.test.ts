@@ -57,6 +57,7 @@ test("entityRegistryEntry names its labels, area and categories", () => {
     entityRegistryEntry(
       {
         entity_id: "automation.morning",
+        unique_id: "1700000000000",
         name: null,
         original_name: "Morning",
         device_id: null,
@@ -69,6 +70,7 @@ test("entityRegistryEntry names its labels, area and categories", () => {
   ).toEqual({
     kind: "entity",
     id: "automation.morning",
+    unique_id: "1700000000000",
     name: "Morning",
     area: { area_id: "kitchen", name: "Kitchen" },
     device_id: null,
