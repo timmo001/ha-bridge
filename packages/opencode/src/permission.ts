@@ -23,8 +23,18 @@ export interface EntityFacts extends Schema.Schema.Type<typeof EntityFacts> {}
 
 /** What naming a write reads from Home Assistant first. */
 export interface HomeAssistantReads {
-  /** An automation's or script's config, by its entity ID. */
-  readonly config: (entityId: string) => Effect.Effect<JsonObject, unknown>;
+  /** An automation's or script's own ID and config, by its entity ID. */
+  readonly config: (
+    entityId: string,
+  ) => Effect.Effect<
+    { readonly id: string | null; readonly config: JsonObject },
+    unknown
+  >;
+  /** Every script's entity ID and own ID. Fails when any can't be read. */
+  readonly scripts: Effect.Effect<
+    ReadonlyArray<{ readonly id: string; readonly unique_id: string }>,
+    unknown
+  >;
   readonly entities: (
     entityIds: ReadonlyArray<string>,
   ) => Effect.Effect<ReadonlyArray<EntityFacts>, unknown>;
@@ -59,8 +69,13 @@ const downActions = new Set([
 /** Actions whose permission names each target as well. */
 const targetedActions = new Set(["update.install", "button.press"]);
 
-/** Script actions that don't run one; every other one is a script's own. */
-const idleScriptActions = new Set(["script.turn_off", "script.reload"]);
+/** Home Assistant's own script actions; every other one is a script's. */
+const sharedScriptActions = new Set([
+  "script.turn_on",
+  "script.toggle",
+  "script.turn_off",
+  "script.reload",
+]);
 
 /**
  * Home Assistant's own devices, by integration and identifier. The Supervisor
@@ -361,18 +376,49 @@ const runNames = (action: string, input: JsonObject) => {
         /^(script\.|name:|group:|unknown$)/.test(name),
       );
     default:
-      return action.startsWith("script.") && !idleScriptActions.has(action)
-        ? [action]
-        : [];
+      return [];
   }
 };
 
-const runVerdict = (names: ReadonlyArray<string>, read: HomeAssistantReads) =>
+/**
+ * The config of the script an action like `script.morning` runs. The action
+ * keeps the script's own ID when its entity is renamed, and another script's
+ * entity can take the name, so only a config with that ID counts.
+ */
+const calledScriptConfig = Effect.fnUntraced(function* (
+  action: string,
+  read: HomeAssistantReads,
+) {
+  const scriptId = action.slice("script.".length);
+
+  const readCalled = (entityId: string) =>
+    read.config(entityId).pipe(
+      Effect.filterOrFail(({ id }) => id === scriptId),
+      Effect.map(({ config }) => config),
+    );
+
+  const findRenamed = read.scripts.pipe(
+    Effect.map((scripts) =>
+      scripts.find(({ unique_id }) => unique_id === scriptId),
+    ),
+    Effect.filterOrFail(Predicate.isNotUndefined),
+    Effect.flatMap(({ id }) => readCalled(id)),
+  );
+
+  // Most scripts keep their name, which saves listing them all.
+  return yield* readCalled(action).pipe(Effect.catch(() => findRenamed));
+});
+
+const runVerdict = (
+  names: ReadonlyArray<string>,
+  configOf: (name: string) => Effect.Effect<JsonObject, unknown>,
+  read: HomeAssistantReads,
+) =>
   Effect.forEach(
     names,
     (name) =>
       isEntityId(name)
-        ? read.config(name).pipe(
+        ? configOf(name).pipe(
             Effect.map(configFindings),
             Effect.orElseSucceed((): ReadonlyArray<Finding> => ["unchecked"]),
           )
@@ -388,7 +434,14 @@ const toolVerdict = (
 ) => {
   switch (tool) {
     case "call_action":
-      return runVerdict(runNames(action, input), read);
+      return action.startsWith("script.") && !sharedScriptActions.has(action)
+        ? runVerdict([action], (name) => calledScriptConfig(name, read), read)
+        : runVerdict(
+            runNames(action, input),
+            (name) =>
+              read.config(name).pipe(Effect.map(({ config }) => config)),
+            read,
+          );
     case "create_entity_config":
     case "update_entity_config":
       return isObject(input["config"])

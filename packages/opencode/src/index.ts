@@ -23,7 +23,26 @@ const decodeJson = Schema.decodeUnknownEffect(
 /** What `get_entity_config` prints, as far as permissions read it. */
 const decodeEntityConfig = Schema.decodeUnknownEffect(
   Schema.fromJsonString(
-    Schema.Struct({ config: Schema.Record(Schema.String, Schema.Json) }),
+    Schema.Struct({
+      id: Schema.NullOr(Schema.String),
+      config: Schema.Record(Schema.String, Schema.Json),
+    }),
+  ),
+);
+
+const scriptsTemplate = `{{ states.script | map(attribute='entity_id') | list }}`;
+
+/** What `render_template` prints for that template. */
+const decodeScriptIds = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(Schema.Struct({ result: Schema.Array(Schema.String) })),
+);
+
+/** What `get_registry_entries` prints for scripts, as far as it's read. */
+const decodeScripts = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(
+    Schema.Array(
+      Schema.Struct({ id: Schema.String, unique_id: Schema.String }),
+    ),
   ),
 );
 
@@ -114,10 +133,16 @@ export default Plugin.define({
           runRead("get_entity_config", call, {
             domain: entityId.split(".", 1)[0] ?? "",
             entity_id: entityId,
-          }).pipe(
-            Effect.flatMap(decodeEntityConfig),
-            Effect.map(({ config }) => config),
+          }).pipe(Effect.flatMap(decodeEntityConfig)),
+        scripts: runRead("render_template", call, {
+          template: scriptsTemplate,
+        }).pipe(
+          Effect.flatMap(decodeScriptIds),
+          Effect.flatMap(({ result }) =>
+            runRead("get_registry_entries", call, { entity_id: result }),
           ),
+          Effect.flatMap(decodeScripts),
+        ),
         entities: (entityIds) =>
           runRead("render_template", call, {
             template: entityFactsTemplate,

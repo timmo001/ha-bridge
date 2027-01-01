@@ -23,7 +23,23 @@ const configs = new Map<string, JsonObject>([
   ["script.press_restart", press("button.homeassistant_restart")],
   ["script.press_device", press("button.home_assistant_restart")],
   ["script.press_templated", press("{{ found }}")],
+  ["script.evening_lights", { sequence: [{ action: "light.turn_on" }] }],
+  ["script.new_name", restart],
+  ["script.taken", { sequence: [{ action: "light.turn_on" }] }],
+  ["script.moved_away", restart],
 ]);
+
+/** Scripts whose entity was renamed, by entity ID. */
+const renamed = new Map([
+  ["script.evening_lights", "evening"],
+  ["script.new_name", "nightly_restart"],
+  // The action script.taken runs script.moved_away.
+  ["script.taken", "other"],
+  ["script.moved_away", "taken"],
+]);
+
+const ownId = (entityId: string) =>
+  renamed.get(entityId) ?? entityId.slice(entityId.indexOf(".") + 1);
 
 const facts = (
   entity_id: string,
@@ -57,8 +73,13 @@ const reads: HomeAssistantReads = {
 
     return config === undefined
       ? Effect.fail(`no ${entityId}`)
-      : Effect.succeed(config);
+      : Effect.succeed({ id: ownId(entityId), config });
   },
+  scripts: Effect.succeed(
+    Array.from(configs.keys())
+      .filter((id) => id.startsWith("script."))
+      .map((id) => ({ id, unique_id: ownId(id) })),
+  ),
   entities: (entityIds) =>
     Effect.succeed(
       entities.filter(({ entity_id }) => entityIds.includes(entity_id)),
@@ -445,6 +466,23 @@ describe("running automations and scripts", () => {
     ["script.press_device", {}, undefined],
     ["script.press_templated", {}, "unchecked"],
     ["script.lamp", {}, undefined],
+    ["script.evening", {}, undefined],
+    ["script.nightly_restart", {}, "takes-home-assistant-down"],
+    ["script.taken", {}, "takes-home-assistant-down"],
+    // No script has these IDs, though the second is an entity's.
+    ["script.gone", {}, "unchecked"],
+    ["script.evening_lights", {}, "unchecked"],
+    [
+      "script.turn_on",
+      { target: { entity_id: "script.new_name" } },
+      "takes-home-assistant-down",
+    ],
+    ["script.turn_on", { target: { entity_id: "script.taken" } }, undefined],
+    [
+      "script.turn_on",
+      { target: { entity_id: "script.nightly_restart" } },
+      "unchecked",
+    ],
     ["script.turn_off", { target: { entity_id: "script.reboot" } }, undefined],
     [
       "homeassistant.turn_on",
@@ -464,5 +502,32 @@ describe("running automations and scripts", () => {
       resources,
       save: ending === "blueprint" ? resources : [base],
     });
+  });
+
+  const evening = (read: HomeAssistantReads) =>
+    permission("call_action", "action", { action: "script.evening" }, read)
+      .resources;
+
+  const unchecked = [
+    "ha-bridge_call_action script.evening",
+    "ha-bridge_call_action script.evening unchecked",
+  ];
+
+  test("says when a renamed script can't be found or read", () => {
+    expect(evening({ ...reads, scripts: Effect.fail("offline") })).toEqual(
+      unchecked,
+    );
+    expect(evening({ ...reads, config: () => Effect.fail("offline") })).toEqual(
+      unchecked,
+    );
+  });
+
+  test("says when the script found turns out to be another", () => {
+    expect(
+      evening({
+        ...reads,
+        scripts: Effect.succeed([{ id: "script.lamp", unique_id: "evening" }]),
+      }),
+    ).toEqual(unchecked);
   });
 });

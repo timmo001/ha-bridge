@@ -97,7 +97,7 @@ For automations and scripts:
 - It ends in `blueprint` when it comes from a blueprint and nothing in the blueprint's inputs takes Home Assistant down. The blueprint itself isn't read, so an input that's only the name of such an action counts as running it, and an update or button entity as installing or pressing it.
 - It ends in `unchecked` when its config can't be read, has a templated action that could be one of these, or installs or presses something that ends in `unchecked` above, or when `script.turn_on`, `script.toggle` or `automation.trigger` doesn't name one entity ID.
 - The ending is a second resource beside the usual one, and OpenCode needs both allowed.
-- `script.<name>` is read as the script with that entity ID. If you've changed a script's entity ID, its action keeps the old name, so it ends in `unchecked`, or in what another script with that entity ID does.
+- `script.<name>` is read as the script with that ID. If you've changed a script's entity ID, its action keeps the old name, so the script is looked up in the entity registry. It ends in `unchecked` when that fails, and another script with that entity ID is never read in its place.
 - `homeassistant.turn_on` and `homeassistant.toggle` check scripts named by entity ID, and end in `unchecked` for a `group` entity, `all` or an entity given by name, which could be a script. Scripts in an area, device, floor or label aren't checked.
 - Scripts that a config runs aren't looked into, and neither are device actions, such as a button pressed with `type: press` instead of `button.press`.
 
