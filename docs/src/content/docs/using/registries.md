@@ -7,7 +7,7 @@ description: Read and change the labels, categories and areas of entities, devic
 
 ## Reading what an item has
 
-`registry get` prints the labels and area of entities, devices and areas, and each entity's device and categories, with their names. Entities take entity IDs; devices and areas take an ID or a name:
+`registry get` prints the labels and area of entities, devices and areas, and each entity's unique ID, device and categories, with their names. Entities take entity IDs; devices and areas take an ID or a name:
 
 ```bash
 ha-bridge registry get --entity automation.morning_lights --device "Kitchen speaker" --area kitchen
@@ -15,6 +15,7 @@ ha-bridge registry get --entity automation.morning_lights --device "Kitchen spea
 
 ```text
 entity Morning lights (automation.morning_lights)
+  unique ID: 1719216000000
   area: none
   labels: Lighting (lighting)
   category in automation: Lights (01JQ8Y2V5X0C9M1N6T3B7R4K2D)
@@ -25,7 +26,7 @@ area Kitchen (kitchen)
   labels: Downstairs (downstairs)
 ```
 
-An entity's `area` is its own. Without one, it's in its device's area, as Home Assistant shows it. Nothing is expanded, so `--area` reads the area itself, not what's in it. `--json` prints a list of `{ "kind", "id", "name", "area", "device_id", "labels", "categories" }`, leaving out what doesn't apply to the kind.
+An entity's `area` is its own. Without one, it's in its device's area, as Home Assistant shows it. Nothing is expanded, so `--area` reads the area itself, not what's in it. `--json` prints a list of `{ "kind", "id", "unique_id", "name", "area", "device_id", "labels", "categories" }`, leaving out what doesn't apply to the kind. `unique_id` is `null` when it isn't text.
 
 ## Labels
 

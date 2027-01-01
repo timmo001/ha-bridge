@@ -6285,6 +6285,10 @@ const named = (name: string | null, id: string) =>
 const registryEntryText = (entry: RegistryEntry) => {
   const lines = [`${entry.kind} ${named(entry.name, entry.id)}`];
 
+  if (entry.unique_id !== undefined && entry.unique_id !== null) {
+    lines.push(`  unique ID: ${entry.unique_id}`);
+  }
+
   if (entry.area !== undefined) {
     lines.push(
       `  area: ${entry.area === null ? "none" : named(entry.area.name, entry.area.area_id)}`,

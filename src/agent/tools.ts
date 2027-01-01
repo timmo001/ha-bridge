@@ -510,7 +510,7 @@ export const agentTools: ReadonlyArray<AgentTool> = [
   tool({
     name: "get_registry_entries",
     description:
-      "Read the labels and area of entities (by entity ID), devices and areas (by ID or name), and each entity's device and categories, with their names. Nothing is expanded: an area is the area itself.",
+      "Read the labels and area of entities (by entity ID), devices and areas (by ID or name), and each entity's unique ID (null when it isn't text), device and categories, with their names. Nothing is expanded: an area is the area itself.",
     access: "read",
     input: RegistryItems,
     output: Schema.Array(RegistryEntry),
