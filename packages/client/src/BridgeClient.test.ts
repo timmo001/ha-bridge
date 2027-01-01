@@ -98,6 +98,52 @@ const withBridge = <A, E>(
     }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
   );
 
+// Loses a bridge while it's running a call, makes another call, and returns how
+// each failed and how many the bridge got.
+const callAfterLosing = (
+  lose: (
+    socket: { readonly write: (data: string) => number },
+    server: { readonly stop: (closeConnections: boolean) => void },
+  ) => void,
+) =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+
+      const directory = yield* fs.makeTempDirectoryScoped({
+        prefix: "ha-bridge-client-",
+      });
+
+      const path = `${directory}/bridge.sock`;
+      let got = 0;
+
+      const server = yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          Bun.listen({
+            unix: path,
+            socket: {
+              data: (socket, data) => {
+                if (!data.toString().includes('"Request"')) return;
+
+                got += 1;
+                lose(socket, server);
+              },
+            },
+          }),
+        ),
+        (listener) => Effect.sync(() => listener.stop(true)),
+      );
+
+      return yield* Effect.flatMap(Effect.service(BridgeClient), (client) =>
+        Effect.gen(function* () {
+          const call = Effect.flip(client.CallAction({ action: "test.ok" }));
+
+          return { running: yield* call, next: yield* call, got };
+        }),
+      ).pipe(Effect.provide(BridgeClient.layer(path)));
+    }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
+  );
+
 const expectStopped = (error: Error) => {
   expect(error).toBeInstanceOf(RpcClientError);
   expect(error.message).toContain(
@@ -221,5 +267,24 @@ describe("BridgeClient", () => {
 
     expect(Exit.isFailure(malformed)).toBe(true);
     expect(next).toBe("done");
+  });
+
+  test("a call made while the bridge is away fails as never sent", async () => {
+    const { running, next, got } = await callAfterLosing((_, server) =>
+      server.stop(true),
+    );
+
+    expect(running.message).not.toContain("SocketOpenError");
+    expect(next.message).toContain("SocketOpenError");
+    expect(got).toBe(1);
+  });
+
+  test("a call doesn't wait forever once the client stops reconnecting", async () => {
+    const { next, got } = await callAfterLosing((socket) =>
+      socket.write("null\n"),
+    );
+
+    expect(next.message).toContain("SocketOpenError");
+    expect(got).toBe(1);
   });
 });

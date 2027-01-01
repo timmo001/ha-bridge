@@ -3,6 +3,7 @@ import { Context, Deferred, Effect, Layer, Predicate, Schedule } from "effect";
 import { RpcClient, RpcSerialization } from "effect/rpc";
 import { RpcClientDefect, RpcClientError } from "effect/rpc/RpcClientError";
 import type { FromServerEncoded } from "effect/rpc/RpcMessage";
+import { SocketOpenError } from "effect/socket/Socket";
 import { BridgeRpcs } from "./Rpcs.js";
 
 // A stopping bridge interrupts the calls it's running and sends that as their
@@ -31,8 +32,9 @@ const failStoppedCall = (response: FromServerEncoded): FromServerEncoded =>
 
 // After losing the bridge, Effect's client fails every call until it has
 // reconnected by itself, even once the bridge is back. A call made meanwhile
-// waits for the next attempt instead, then works or fails as that did. One
-// already sent is never sent again, as it may have run.
+// waits for the next attempt instead, and fails unsent if the bridge is still
+// away. The wait has a limit, as Effect stops trying after a reply it can't
+// handle. A call already sent is never sent again, as it may have run.
 const bridgeProtocol = Layer.effect(
   RpcClient.Protocol,
   Effect.gen(function* () {
@@ -74,9 +76,27 @@ const bridgeProtocol = Layer.effect(
           protocol.send(clientId, request, transferables),
         );
 
+        // Effect still has the error from before the attempt here, which would
+        // say the call may have run.
+        const sendIfBack = Effect.suspend(() =>
+          lost
+            ? Effect.fail(
+                new RpcClientError({
+                  reason: new SocketOpenError({
+                    kind: "Unknown",
+                    cause: new Error("The bridge is away"),
+                  }),
+                }),
+              )
+            : send,
+        );
+
         return Effect.suspend(() =>
           lost && Predicate.isTagged(request, "Request")
-            ? Effect.andThen(Deferred.await(attempt), send)
+            ? Deferred.await(attempt).pipe(
+                Effect.timeoutOption("2 seconds"),
+                Effect.andThen(sendIfBack),
+              )
             : send,
         );
       },
