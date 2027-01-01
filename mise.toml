@@ -50,6 +50,11 @@ description = "Run tests"
 depends = ["install"]
 run = "bun run test"
 
+[tasks."test:tear"]
+description = "Run the model test of the bridge, its client and the OpenCode plugin against a stand-in Home Assistant"
+depends = ["install"]
+run = "bun run test:tear"
+
 [tasks.lint]
 description = "Lint source with the shared Oxlint rules"
 depends = ["install"]

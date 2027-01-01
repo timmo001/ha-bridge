@@ -34,4 +34,6 @@ Run these after source changes:
 mise run check ::: test ::: build
 ```
 
+After changing the bridge, its client, `ha-bridge agent` or the OpenCode plugin, also run `mise run test:tear`. It's a [tear](https://github.com/anomalyco/tear) model test in `src/tear/` that runs all of them at once against a stand-in Home Assistant, never the real one. Replay a failure with the command it prints, with `TEAR_CALL_TIMEOUT_MS=60000` in front.
+
 Run `mise run docs:gen` after changing commands, flags, arguments or their descriptions. It regenerates the command reference from the CLI's help. `mise run check` fails and names the files when the reference is out of date, which an Effect update can cause too.

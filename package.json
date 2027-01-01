@@ -11,6 +11,7 @@
     "dev": "bun run --watch src/index.ts",
     "build": "bun build src/index.ts --compile --minify --bytecode --format=esm --keep-names --no-compile-autoload-dotenv --no-compile-autoload-bunfig --outfile dist/ha-bridge",
     "test": "bun test --pass-with-no-tests",
+    "test:tear": "TEAR_CALL_TIMEOUT_MS=60000 tear test src/tear/bridge.tear.ts --runs 50 --seed 1",
     "lint": "oxlint .",
     "typecheck": "tsc --noEmit && tsc -p packages/opencode",
     "format": "prettier --write \"src/**/*.ts\" \"packages/*/src/**/*.ts\" \"scripts/**/*.ts\"",
@@ -27,6 +28,7 @@
     "fuse.js": "7.5.0"
   },
   "devDependencies": {
+    "@anomaly/tear": "0.4.0",
     "@effect/tsgo": "0.81.1",
     "@oxlint/plugins": "1.100.0",
     "@timmo001/oxlint-rules": "0.7.1",
