@@ -181,7 +181,7 @@ specifiers = ["0.25.0"]
 version = "1.38.0"
 backend = "pipx:yamllint"
 specifiers = ["1.38.0"]
-uv = { path = ".mise/locks/pipx-yamllint/1.38.0", digest = "sha256:2ed22d2abfc76766f1ea959d4f7c067f0aa8494c77eced5187158ea5d09b444c" }
+uv = { path = ".mise/locks/pipx-yamllint/1.38.0", digest = "sha256:27c4039a6b12a1effd55ad8b0ed5d40a8336abf9f24eaf5c69aaad0051f550bf" }
 
 [[tools.pitchfork]]
 version = "2.42.0"
