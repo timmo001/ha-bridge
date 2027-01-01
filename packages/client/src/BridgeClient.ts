@@ -1,5 +1,5 @@
 import { NodeSocket } from "@effect/platform-node-shared";
-import { Context, Effect, Layer, Predicate } from "effect";
+import { Context, Deferred, Effect, Layer, Predicate, Schedule } from "effect";
 import { RpcClient, RpcSerialization } from "effect/rpc";
 import { RpcClientDefect, RpcClientError } from "effect/rpc/RpcClientError";
 import type { FromServerEncoded } from "effect/rpc/RpcMessage";
@@ -29,15 +29,59 @@ const failStoppedCall = (response: FromServerEncoded): FromServerEncoded =>
       }
     : response;
 
-const stoppedCallsFail = Layer.effect(
+// After losing the bridge, Effect's client fails every call until it has
+// reconnected by itself, even once the bridge is back. A call made meanwhile
+// waits for the next attempt instead, then works or fails as that did. One
+// already sent is never sent again, as it may have run.
+const bridgeProtocol = Layer.effect(
   RpcClient.Protocol,
-  Effect.map(Effect.service(RpcClient.Protocol), (protocol) =>
-    RpcClient.Protocol.of({
+  Effect.gen(function* () {
+    let lost = false;
+    let attempt = Deferred.makeUnsafe<void>();
+
+    const attempted = (failed: boolean) =>
+      Effect.suspend(() => {
+        const ended = attempt;
+
+        lost = failed;
+        attempt = Deferred.makeUnsafe<void>();
+
+        return Effect.asVoid(Deferred.succeed(ended, undefined));
+      });
+
+    const protocol = yield* RpcClient.makeProtocolSocket({
+      // The first ping goes out when the timeout is first checked, so with
+      // the default timeout of one interval, a watch that hears nothing
+      // for 5 seconds, such as a trigger that hasn't fired, can time out
+      // before the pong arrives.
+      pingInterval: "5 seconds",
+      pingTimeout: "15 seconds",
+      // Calls wait for these, so they don't back off.
+      retryPolicy: Schedule.spaced("500 millis"),
+    }).pipe(
+      Effect.provideService(RpcClient.ConnectionHooks, {
+        onConnect: attempted(false),
+        onDisconnect: attempted(true),
+      }),
+    );
+
+    return RpcClient.Protocol.of({
       ...protocol,
       run: (clientId, f) =>
         protocol.run(clientId, (response) => f(failStoppedCall(response))),
-    }),
-  ),
+      send: (clientId, request, transferables) => {
+        const send = Effect.suspend(() =>
+          protocol.send(clientId, request, transferables),
+        );
+
+        return Effect.suspend(() =>
+          lost && Predicate.isTagged(request, "Request")
+            ? Effect.andThen(Deferred.await(attempt), send)
+            : send,
+        );
+      },
+    });
+  }),
 );
 
 export class BridgeClient extends Context.Service<
@@ -45,21 +89,11 @@ export class BridgeClient extends Context.Service<
   RpcClient.FromGroup<typeof BridgeRpcs, RpcClientError>
 >()("BridgeClient") {
   // Calls fail when the bridge is unreachable or stops instead of waiting for
-  // it, so watchers exit and their supervisor restarts them, as with Go
-  // Automate.
+  // it to come back, so watchers exit and their supervisor restarts them, as
+  // with Go Automate.
   static readonly layer = (socketPath: string) =>
     Layer.effect(BridgeClient, RpcClient.make(BridgeRpcs)).pipe(
-      Layer.provide(stoppedCallsFail),
-      Layer.provide(
-        // The first ping goes out when the timeout is first checked, so with
-        // the default timeout of one interval, a watch that hears nothing
-        // for 5 seconds, such as a trigger that hasn't fired, can time out
-        // before the pong arrives.
-        RpcClient.layerProtocolSocket({
-          pingInterval: "5 seconds",
-          pingTimeout: "15 seconds",
-        }),
-      ),
+      Layer.provide(bridgeProtocol),
       Layer.provide(RpcSerialization.layerNdjson),
       Layer.provide(NodeSocket.layerNet({ path: socketPath })),
     );

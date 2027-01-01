@@ -161,4 +161,4 @@ const frontDoor = Effect.gen(function* () {
 
 ## Errors
 
-Calls fail with `RpcClientError` when the bridge isn't reachable, or stops while they're running, rather than waiting for it to come back. Unless its `reason` is a `SocketOpenError`, an action may or may not have run, so check before calling it again. Long-running watchers exit, so run them under a supervisor (such as systemd) that restarts them.
+Calls fail with `RpcClientError` when the bridge isn't reachable, or stops while they're running, rather than waiting for it to come back. A client reconnects by itself, so you can keep one across restarts: a call made after losing the bridge waits for the next attempt, at most about half a second away, then works or fails. Unless its `reason` is a `SocketOpenError`, an action may or may not have run, so check before calling it again. Long-running watchers exit, so run them under a supervisor (such as systemd) that restarts them.
