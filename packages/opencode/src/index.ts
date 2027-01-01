@@ -41,7 +41,10 @@ const decodeScriptIds = Schema.decodeUnknownEffect(
 const decodeScripts = Schema.decodeUnknownEffect(
   Schema.fromJsonString(
     Schema.Array(
-      Schema.Struct({ id: Schema.String, unique_id: Schema.String }),
+      Schema.Struct({
+        id: Schema.String,
+        unique_id: Schema.NullOr(Schema.String),
+      }),
     ),
   ),
 );
@@ -142,6 +145,11 @@ export default Plugin.define({
             runRead("get_registry_entries", call, { entity_id: result }),
           ),
           Effect.flatMap(decodeScripts),
+          Effect.map((scripts) =>
+            scripts.flatMap(({ id, unique_id }) =>
+              unique_id === null ? [] : [{ id, unique_id }],
+            ),
+          ),
         ),
         entities: (entityIds) =>
           runRead("render_template", call, {
