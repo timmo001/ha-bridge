@@ -1,4 +1,4 @@
-import { Array as Arr, Effect } from "effect";
+import { Array as Arr, Effect, Schema } from "effect";
 import {
   deviceName,
   displayName,
@@ -13,10 +13,12 @@ import type { Registries } from "./registries.js";
 
 // What each target field can be resolved against. `undefined` means the
 // registry hasn't loaded, so values pass through as IDs.
-export interface Candidate {
-  readonly id: string;
-  readonly name: string;
-}
+export const Candidate = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+});
+
+export type Candidate = typeof Candidate.Type;
 
 const kinds: Record<TargetField, string> = {
   entity_id: "entity",

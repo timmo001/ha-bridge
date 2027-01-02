@@ -11,20 +11,24 @@ import {
   Terminal,
 } from "effect";
 import { Prompt } from "effect/cli";
-import type { SupervisorOptions } from "@timmo001/effect-ha";
+import { SupervisorOptions } from "@timmo001/effect-ha";
 
 export class ConfigError extends Schema.TaggedError<ConfigError>()(
   "ConfigError",
   { message: Schema.String },
 ) {}
 
-export interface HomeAssistantConfig {
-  readonly url: string;
-  readonly token: Redacted.Redacted;
+export const HomeAssistantConfig = Schema.Struct({
+  url: Schema.String,
+  token: Schema.Redacted(Schema.String),
   // Set inside a Home Assistant app, where Supervisor requests go straight
   // to the Supervisor rather than through Core's proxy.
-  readonly supervisor?: SupervisorOptions | undefined;
-}
+  supervisor: Schema.optional(SupervisorOptions),
+});
+
+export type HomeAssistantConfig = typeof HomeAssistantConfig.Type;
+
+const decodeHomeAssistantConfig = Schema.decodeEffect(HomeAssistantConfig);
 
 // Inside a Home Assistant app, Core is reached through the Supervisor's
 // proxy with the app's token, and the Supervisor's API directly.
@@ -109,10 +113,12 @@ export class BridgeConfig extends Context.Service<
             return Option.none<HomeAssistantConfig>();
           }
 
-          return Option.some({
-            url: homeassistant.url,
-            token: Redacted.make(homeassistant.token.trim()),
-          });
+          return Option.some(
+            yield* decodeHomeAssistantConfig({
+              url: homeassistant.url,
+              token: Redacted.make(homeassistant.token.trim()),
+            }),
+          );
         },
         Effect.mapError(
           (cause) =>

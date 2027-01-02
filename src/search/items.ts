@@ -6,32 +6,35 @@ import {
   stringAttribute,
   type EntityState,
 } from "@timmo001/effect-ha";
-import type {
+import {
   SearchKind,
-  SearchMatch,
-  SearchRequest,
+  type SearchMatch,
+  type SearchRequest,
 } from "@timmo001/effect-ha-bridge";
+import { Schema } from "effect";
 import type { Registries } from "../homeassistant/registries.js";
 import type { SearchKey } from "./Search.js";
 
-export interface SearchItem {
-  readonly kind: SearchKind;
-  readonly id: string;
+export const SearchItem = Schema.Struct({
+  kind: SearchKind,
+  id: Schema.String,
   // The name shown in results.
-  readonly name: string;
+  name: Schema.String,
   // The item's own name, searched with the highest weight.
-  readonly ownName: string;
-  readonly friendlyName?: string;
-  readonly domain?: string;
-  readonly deviceClass?: string;
-  readonly device?: string;
-  readonly parentDevice?: string;
-  readonly area?: string;
-  readonly floor?: string;
+  ownName: Schema.String,
+  friendlyName: Schema.optionalKey(Schema.String),
+  domain: Schema.optionalKey(Schema.String),
+  deviceClass: Schema.optionalKey(Schema.String),
+  device: Schema.optionalKey(Schema.String),
+  parentDevice: Schema.optionalKey(Schema.String),
+  area: Schema.optionalKey(Schema.String),
+  floor: Schema.optionalKey(Schema.String),
   // Domains and device classes of the item's entities, for filters.
-  readonly domains: ReadonlySet<string>;
-  readonly deviceClasses: ReadonlySet<string>;
-}
+  domains: Schema.ReadonlySet(Schema.String),
+  deviceClasses: Schema.ReadonlySet(Schema.String),
+});
+
+export type SearchItem = typeof SearchItem.Type;
 
 type ItemKey = SearchKey<SearchItem>;
 

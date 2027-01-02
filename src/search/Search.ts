@@ -1,4 +1,4 @@
-import { Context, Effect, Layer } from "effect";
+import { Context, Effect, Layer, Schema } from "effect";
 import Fuse from "fuse.js";
 
 // Ported from the dot CLI's Search service in timmo001/dotfiles, with a
@@ -17,35 +17,40 @@ export interface SearchKey<T, Name extends string = string> {
 }
 
 /** How scored results are pruned, ordered and cut. */
-export interface SelectOptions {
+export const SelectOptions = Schema.Struct({
   /** Drop results scoring below this, from 1 to 100; default 40. */
-  readonly minScore?: number;
+  minScore: Schema.optionalKey(Schema.Number),
   /** Drop results more than this many points below the best; default 30. */
-  readonly maxGap?: number;
+  maxGap: Schema.optionalKey(Schema.Number),
   /** Maximum results, applied after ranking and the offset; default 20. */
-  readonly limit?: number;
+  limit: Schema.optionalKey(Schema.Number),
   /** Results to skip after ranking; default 0. */
-  readonly offset?: number;
-}
+  offset: Schema.optionalKey(Schema.Number),
+});
+
+export type SelectOptions = typeof SelectOptions.Type;
 
 /** Tuning that overrides the {@link SearchService.fuzzy} defaults. */
-export interface SearchOverrides extends SelectOptions {
+export const SearchOverrides = Schema.Struct({
+  ...SelectOptions.fields,
   /** Fuse match threshold per term, from 0 (exact) to 1 (anything); default 0.3. */
-  readonly threshold?: number;
+  threshold: Schema.optionalKey(Schema.Number),
   /**
    * Points taken off when a query word appears only inside other words, such
    * as "her" in "weather"; typo matches are not affected. Default 25.
    */
-  readonly midWordPenalty?: number;
+  midWordPenalty: Schema.optionalKey(Schema.Number),
   /** Shortest matched run of characters that counts; default 2. */
-  readonly minMatchCharLength?: number;
+  minMatchCharLength: Schema.optionalKey(Schema.Number),
   /**
    * Scores a match the same however long the field is. Fuse otherwise ranks
    * matches in long fields, such as log records, too low to keep. Default
    * false.
    */
-  readonly ignoreFieldNorm?: boolean;
-}
+  ignoreFieldNorm: Schema.optionalKey(Schema.Boolean),
+});
+
+export type SearchOverrides = typeof SearchOverrides.Type;
 
 /** Items, query and fields for one {@link SearchService.fuzzy} call. */
 export interface SearchInput<T, Name extends string = string> {

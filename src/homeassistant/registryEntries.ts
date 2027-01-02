@@ -7,15 +7,20 @@ import {
   type Label,
 } from "@timmo001/effect-ha";
 import type { RegistryEntry } from "@timmo001/effect-ha-bridge";
-import { Predicate } from "effect";
+import { Predicate, Schema } from "effect";
 
 // The names a registry entry shows for the IDs it holds.
-export interface RegistryNames {
-  readonly labels: ReadonlyMap<string, string>;
-  readonly areas: ReadonlyMap<string, string>;
+export const RegistryNames = Schema.Struct({
+  labels: Schema.ReadonlyMap(Schema.String, Schema.String),
+  areas: Schema.ReadonlyMap(Schema.String, Schema.String),
   // By scope, then category ID.
-  readonly categories: ReadonlyMap<string, ReadonlyMap<string, string>>;
-}
+  categories: Schema.ReadonlyMap(
+    Schema.String,
+    Schema.ReadonlyMap(Schema.String, Schema.String),
+  ),
+});
+
+export type RegistryNames = typeof RegistryNames.Type;
 
 export const registryNames = (
   labels: ReadonlyArray<Label>,

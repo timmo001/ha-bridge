@@ -1,9 +1,9 @@
 import {
-  type Action,
+  Action,
   Climate,
   Counter,
   Cover,
-  type EntityState,
+  EntityState,
   Humidifier,
   InputNumber,
   Light,
@@ -14,27 +14,37 @@ import {
   WaterHeater,
 } from "@timmo001/effect-ha";
 import type { StepSetting } from "@timmo001/effect-ha-bridge";
+import { Predicate, Schema } from "effect";
 
-export interface Range {
-  readonly min: number;
-  readonly max: number;
-}
+export const Range = Schema.Struct({
+  min: Schema.Number,
+  max: Schema.Number,
+});
 
-export interface StepSpec {
+export type Range = typeof Range.Type;
+
+// A schema can only check that a value is a function, not what it takes or
+// returns.
+const func = <F>() =>
+  Schema.declare((value): value is F => Predicate.isFunction(value));
+
+export const StepSpec = Schema.Struct({
   // Says what the entity lacks when it has no current value.
-  readonly label: string;
-  readonly current: (state: EntityState) => number | undefined;
-  readonly range: (state: EntityState) => Range;
+  label: Schema.String,
+  current: func<(state: EntityState) => number | undefined>(),
+  range: func<(state: EntityState) => Range>(),
   // The entity's own step size, when it reports one.
-  readonly ownStep: (state: EntityState) => number | undefined;
+  ownStep: func<(state: EntityState) => number | undefined>(),
   // Used without an own step; `temperature` is 1 in °F and 0.5 otherwise.
-  readonly defaultStep: number | "temperature";
+  defaultStep: Schema.Union([Schema.Number, Schema.Literal("temperature")]),
   // Sent as a whole number, such as a position or a percentage.
-  readonly whole: boolean;
+  whole: Schema.Boolean,
   // Still moving towards the value an earlier step set.
-  readonly moving: (state: EntityState) => boolean;
-  readonly toAction: (entityId: string, value: number) => Action;
-}
+  moving: func<(state: EntityState) => boolean>(),
+  toAction: func<(entityId: string, value: number) => Action>(),
+});
+
+export type StepSpec = typeof StepSpec.Type;
 
 const percent: Range = { min: 0, max: 100 };
 
@@ -235,16 +245,18 @@ export const stepMemoryMillis = 5_000;
 /** How long it's built on while a cover or valve still reports moving. */
 export const movingMemoryMillis = 60_000;
 
-export interface Remembered {
-  readonly value: number;
-  readonly at: number;
+export const Remembered = Schema.Struct({
+  value: Schema.Number,
+  at: Schema.Number,
   // What the steps that added up to the value reported and set on the way.
-  readonly path: Range;
+  path: Range,
   // The contexts Home Assistant ran those steps in.
-  readonly contexts: ReadonlySet<string>;
+  contexts: Schema.ReadonlySet(Schema.String),
   // The context of the state the last of them started from.
-  readonly before: string | undefined;
-}
+  before: Schema.UndefinedOr(Schema.String),
+});
+
+export type Remembered = typeof Remembered.Type;
 
 // Whether something other than the remembered steps has set the entity since,
 // such as a scene, a script or someone at the wall. The value alone can't

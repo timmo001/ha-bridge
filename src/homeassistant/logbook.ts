@@ -3,15 +3,22 @@
 // split, and the newest day arrives before the older remainder; that newer
 // day is held until a chunk covers everything up to the cursor.
 
-export interface LogbookCursor<A> {
-  // Milliseconds. Entries at or before this time have been delivered.
-  readonly deliveredThrough: number;
-  // True until the final historical chunk of this subscription arrives.
-  readonly awaitingHistory: boolean;
-  readonly heldLive: ReadonlyArray<A>;
-  // Historical entries from a chunk that starts after deliveredThrough.
-  readonly heldHistory: ReadonlyArray<A>;
-}
+import { Schema } from "effect";
+
+export const LogbookCursor = <Entry extends Schema.Constraint>(entry: Entry) =>
+  Schema.Struct({
+    // Milliseconds. Entries at or before this time have been delivered.
+    deliveredThrough: Schema.Number,
+    // True until the final historical chunk of this subscription arrives.
+    awaitingHistory: Schema.Boolean,
+    heldLive: Schema.Array(entry),
+    // Historical entries from a chunk that starts after deliveredThrough.
+    heldHistory: Schema.Array(entry),
+  });
+
+export type LogbookCursor<A> = ReturnType<
+  typeof LogbookCursor<Schema.Schema<A>>
+>["Type"];
 
 export const initialLogbookCursor = <A>(now: number): LogbookCursor<A> => ({
   deliveredThrough: now,
@@ -56,13 +63,18 @@ const advance = (
     deliveredThrough,
   );
 
-export interface LogbookBatch<A> {
-  readonly past: boolean;
-  readonly partial: boolean;
-  // Start of a historical chunk, in milliseconds. Live batches omit it.
-  readonly startTime?: number | undefined;
-  readonly entries: ReadonlyArray<A>;
-}
+export const LogbookBatch = <Entry extends Schema.Constraint>(entry: Entry) =>
+  Schema.Struct({
+    past: Schema.Boolean,
+    partial: Schema.Boolean,
+    // Start of a historical chunk, in milliseconds. Live batches omit it.
+    startTime: Schema.optional(Schema.Number),
+    entries: Schema.Array(entry),
+  });
+
+export type LogbookBatch<A> = ReturnType<
+  typeof LogbookBatch<Schema.Schema<A>>
+>["Type"];
 
 const byTime = <A extends { readonly when: string }>(
   entries: ReadonlyArray<A>,
@@ -75,10 +87,17 @@ const startsAfterGap = <A>(batch: LogbookBatch<A>, deliveredThrough: number) =>
   batch.startTime !== undefined &&
   batch.startTime > deliveredThrough;
 
-export interface LogbookAcceptance<A> {
-  readonly cursor: LogbookCursor<A>;
-  readonly entries: ReadonlyArray<A>;
-}
+export const LogbookAcceptance = <Entry extends Schema.Constraint>(
+  entry: Entry,
+) =>
+  Schema.Struct({
+    cursor: LogbookCursor(entry),
+    entries: Schema.Array(entry),
+  });
+
+export type LogbookAcceptance<A> = ReturnType<
+  typeof LogbookAcceptance<Schema.Schema<A>>
+>["Type"];
 
 export const acceptLogbookBatch = <A extends { readonly when: string }>(
   cursor: LogbookCursor<A>,

@@ -1,15 +1,18 @@
+import { Schema } from "effect";
 import type { Command } from "effect/cli";
 import type { SearchKey } from "./Search.js";
 
-export interface CommandItem {
+export const CommandItem = Schema.Struct({
   // Full command, such as "light turn-on".
-  readonly path: string;
+  path: Schema.String,
   // The same command with aliases, such as "l on".
-  readonly aliasPath: string | undefined;
-  readonly description: string;
+  aliasPath: Schema.UndefinedOr(Schema.String),
+  description: Schema.String,
   // Description of the command it belongs to, such as "Light actions".
-  readonly group: string | undefined;
-}
+  group: Schema.UndefinedOr(Schema.String),
+});
+
+export type CommandItem = typeof CommandItem.Type;
 
 // Lists every runnable leaf command under the given commands.
 export const commandItems = (
@@ -59,16 +62,18 @@ export const commandKeys: ReadonlyArray<SearchKey<CommandItem>> = [
   { name: "group", weight: 4, getFn: (item) => item.group },
 ];
 
-export interface CommandMatch {
-  readonly kind: "command";
+export const CommandMatch = Schema.Struct({
+  kind: Schema.Literal("command"),
   // Full command, such as "light turn-on".
-  readonly id: string;
-  readonly name: string;
-  readonly score: number;
-  readonly matched: ReadonlyArray<string>;
-  readonly description: string;
-  readonly alias: string | undefined;
-}
+  id: Schema.String,
+  name: Schema.String,
+  score: Schema.Number,
+  matched: Schema.Array(Schema.String),
+  description: Schema.String,
+  alias: Schema.UndefinedOr(Schema.String),
+});
+
+export type CommandMatch = typeof CommandMatch.Type;
 
 export const toCommandMatch = (
   item: CommandItem,

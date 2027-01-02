@@ -1,4 +1,4 @@
-import { Clock, DateTime, Effect, Option } from "effect";
+import { Clock, DateTime, Effect, Option, Schema } from "effect";
 import {
   HomeAssistantError,
   type HomeAssistantSession,
@@ -57,30 +57,40 @@ const parseTime = Effect.fn("HomeAssistant.parseTime")(function* (
   return DateTime.toEpochMillis(parsed.value);
 });
 
-export interface Piece {
+export const Piece = Schema.Struct({
   // Keep only items from this ISO time on; empty for the oldest piece, which
   // keeps them all. Joins are whole seconds, so ISO times compare exactly.
-  readonly from: string;
+  from: Schema.String,
   // What to ask Home Assistant for. It starts before `from`, because Home
   // Assistant leaves out both ends of a range.
-  readonly start_time: string;
-  readonly end_time: string | undefined;
-}
+  start_time: Schema.String,
+  end_time: Schema.UndefinedOr(Schema.String),
+});
 
-export interface PieceReply<A> {
-  // Oldest first, and only those from the piece's start on.
-  readonly items: ReadonlyArray<A>;
-  // How many rows Home Assistant sent, with those left out of `items`.
-  readonly rows: number;
-  // Whether there can be anything before the piece.
-  readonly older: boolean;
-}
+export type Piece = typeof Piece.Type;
 
-export interface Newest<A> {
-  readonly items: ReadonlyArray<A>;
-  // Set when older items were left out: the time from which none is missing.
-  readonly completeFrom: string | undefined;
-}
+export const PieceReply = <Item extends Schema.Constraint>(item: Item) =>
+  Schema.Struct({
+    // Oldest first, and only those from the piece's start on.
+    items: Schema.Array(item),
+    // How many rows Home Assistant sent, with those left out of `items`.
+    rows: Schema.Number,
+    // Whether there can be anything before the piece.
+    older: Schema.Boolean,
+  });
+
+export type PieceReply<A> = ReturnType<
+  typeof PieceReply<Schema.Schema<A>>
+>["Type"];
+
+export const Newest = <Item extends Schema.Constraint>(item: Item) =>
+  Schema.Struct({
+    items: Schema.Array(item),
+    // Set when older items were left out: the time from which none is missing.
+    completeFrom: Schema.UndefinedOr(Schema.String),
+  });
+
+export type Newest<A> = ReturnType<typeof Newest<Schema.Schema<A>>>["Type"];
 
 // Reads a range in pieces, one request after another. It starts with the
 // newest and stops once it has more than the limit, so what the answer would

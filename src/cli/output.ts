@@ -8,26 +8,30 @@ import {
 import type { SearchMatch } from "@timmo001/effect-ha-bridge";
 import type { CommandMatch } from "../search/commands.js";
 
-export interface EntityBarOptions {
-  readonly icon: string;
-  readonly text: string;
-  readonly textOn: string;
-  readonly textOff: string;
-  readonly tooltip: string;
-  readonly tooltipOn: string;
-  readonly tooltipOff: string;
-  readonly className: string;
-  readonly classOn: string;
-  readonly classOff: string;
-  readonly onStates: ReadonlyArray<string>;
-}
+export const EntityBarOptions = Schema.Struct({
+  icon: Schema.String,
+  text: Schema.String,
+  textOn: Schema.String,
+  textOff: Schema.String,
+  tooltip: Schema.String,
+  tooltipOn: Schema.String,
+  tooltipOff: Schema.String,
+  className: Schema.String,
+  classOn: Schema.String,
+  classOff: Schema.String,
+  onStates: Schema.Array(Schema.String),
+});
 
-interface BarPayload {
-  readonly text: string;
-  readonly tooltip: string;
-  readonly className: string;
-  readonly name: string;
-}
+export type EntityBarOptions = typeof EntityBarOptions.Type;
+
+const BarPayload = Schema.Struct({
+  text: Schema.String,
+  tooltip: Schema.String,
+  className: Schema.String,
+  name: Schema.String,
+});
+
+type BarPayload = typeof BarPayload.Type;
 
 // Keys stay in the order Go Automate's sorted map output used, so bar
 // consumers see the same lines.

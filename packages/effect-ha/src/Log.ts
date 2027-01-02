@@ -8,7 +8,7 @@ import {
   type SupervisorOptions,
 } from "./Rest.js";
 
-export type { SupervisorOptions } from "./Rest.js";
+export { SupervisorOptions } from "./Rest.js";
 
 // Parts of Home Assistant whose logs the Supervisor serves from the host
 // journal: Core, the Supervisor, the host's own services and the
