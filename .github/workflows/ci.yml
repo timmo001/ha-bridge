@@ -18,20 +18,20 @@ permissions:
 
 jobs:
   build:
-    uses: timmo001/workflows/.github/workflows/build-bun-cli.yml@f6523bc2bea9b07400ddc83cf7dbfc278f054c36 # 20261229.0
+    uses: timmo001/workflows/.github/workflows/build-bun-cli.yml@84364e868627bf31aeeef49395f0a41b4c84b32b # 20270102.0
     with:
       smoke-test: |-
         ./dist/ha-bridge --help
         ./dist/ha-bridge --version
 
   packages:
-    uses: timmo001/workflows/.github/workflows/run-mise-task.yml@f6523bc2bea9b07400ddc83cf7dbfc278f054c36 # 20261229.0
+    uses: timmo001/workflows/.github/workflows/run-mise-task.yml@84364e868627bf31aeeef49395f0a41b4c84b32b # 20270102.0
     with:
       name: Build packages
       task: build:packages
 
   tear:
-    uses: timmo001/workflows/.github/workflows/run-mise-task.yml@f6523bc2bea9b07400ddc83cf7dbfc278f054c36 # 20261229.0
+    uses: timmo001/workflows/.github/workflows/run-mise-task.yml@84364e868627bf31aeeef49395f0a41b4c84b32b # 20270102.0
     with:
       name: Model test
       task: test:tear

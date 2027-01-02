@@ -11,27 +11,27 @@ on:
 
 jobs:
   skills:
-    uses: timmo001/workflows/.github/workflows/lint-agent-skills.yml@f6523bc2bea9b07400ddc83cf7dbfc278f054c36 # 20261229.0
+    uses: timmo001/workflows/.github/workflows/lint-agent-skills.yml@84364e868627bf31aeeef49395f0a41b4c84b32b # 20270102.0
 
   actionlint:
-    uses: timmo001/workflows/.github/workflows/lint-actionlint.yml@f6523bc2bea9b07400ddc83cf7dbfc278f054c36 # 20261229.0
+    uses: timmo001/workflows/.github/workflows/lint-actionlint.yml@84364e868627bf31aeeef49395f0a41b4c84b32b # 20270102.0
 
   markdownlint:
-    uses: timmo001/workflows/.github/workflows/lint-markdownlint.yml@f6523bc2bea9b07400ddc83cf7dbfc278f054c36 # 20261229.0
+    uses: timmo001/workflows/.github/workflows/lint-markdownlint.yml@84364e868627bf31aeeef49395f0a41b4c84b32b # 20270102.0
 
   yamllint:
-    uses: timmo001/workflows/.github/workflows/lint-yamllint.yml@f6523bc2bea9b07400ddc83cf7dbfc278f054c36 # 20261229.0
+    uses: timmo001/workflows/.github/workflows/lint-yamllint.yml@84364e868627bf31aeeef49395f0a41b4c84b32b # 20270102.0
 
   jsonlint:
-    uses: timmo001/workflows/.github/workflows/lint-jsonlint.yml@f6523bc2bea9b07400ddc83cf7dbfc278f054c36 # 20261229.0
+    uses: timmo001/workflows/.github/workflows/lint-jsonlint.yml@84364e868627bf31aeeef49395f0a41b4c84b32b # 20270102.0
 
   markdown-links:
-    uses: timmo001/workflows/.github/workflows/lint-markdown-links.yml@f6523bc2bea9b07400ddc83cf7dbfc278f054c36 # 20261229.0
+    uses: timmo001/workflows/.github/workflows/lint-markdown-links.yml@84364e868627bf31aeeef49395f0a41b4c84b32b # 20270102.0
     with:
       allow-failure: true
 
   shellcheck:
-    uses: timmo001/workflows/.github/workflows/lint-shellcheck.yml@f6523bc2bea9b07400ddc83cf7dbfc278f054c36 # 20261229.0
+    uses: timmo001/workflows/.github/workflows/lint-shellcheck.yml@84364e868627bf31aeeef49395f0a41b4c84b32b # 20270102.0
     with:
       scandir: ./.scripts
       severity: warning
