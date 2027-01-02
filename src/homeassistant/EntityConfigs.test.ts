@@ -17,6 +17,7 @@ const session: HomeAssistantSession = {
   // Answers both the loaded config and the registry entry.
   request: () => Effect.succeed({ config: loaded, unique_id: "morning" }),
   callAction: () => Effect.die("unused"),
+  callActionInContext: () => Effect.die("unused"),
   getConfig: Effect.die("unused"),
   extractTarget: () => Effect.die("unused"),
   subscribe: () => Effect.die("unused"),

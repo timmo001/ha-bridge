@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { Deferred, Effect, Fiber, Layer, Predicate, Stream } from "effect";
-import type { Action } from "@timmo001/effect-ha";
-import type { StepResult } from "@timmo001/effect-ha-bridge";
+import type { Action, EntityState } from "@timmo001/effect-ha";
+import type { EntityUpdate, StepResult } from "@timmo001/effect-ha-bridge";
 import { HomeAssistant, type HomeAssistantService } from "./HomeAssistant.js";
 import { Steps } from "./Steps.js";
+
+type EntityContext = NonNullable<EntityState["context"]>;
 
 const cover = {
   state: {
@@ -25,6 +27,11 @@ const stubHomeAssistant = (
 ): HomeAssistantService => ({
   getEntities: () => Effect.succeed([cover]),
   callAction: () => Effect.succeed(null),
+  callActionInContext: (action) =>
+    Effect.map(
+      (overrides.callAction ?? (() => Effect.succeed(null)))(action),
+      (response) => ({ response, contextId: undefined }),
+    ),
   watchEntities: () => Stream.die("unused"),
   domainEntities: () => Effect.die("unused"),
   getConfig: Effect.die("unused"),
@@ -45,6 +52,122 @@ const stubHomeAssistant = (
   sessions: Stream.die("unused"),
   currentUser: Effect.die("unused"),
   ...overrides,
+});
+
+// What the cover reports before each step up by 10, and the position each of
+// them sets. The steps' own contexts are step-1, step-2 and so on.
+const stepUpAfter = async (
+  reports: ReadonlyArray<{
+    readonly position: number;
+    readonly state?: string;
+    readonly context: EntityContext;
+  }>,
+) => {
+  const sent: Array<number | undefined> = [];
+  let reported: EntityUpdate = cover;
+
+  const service = stubHomeAssistant({
+    getEntities: () => Effect.succeed([reported]),
+    callActionInContext: (action) =>
+      Effect.sync(() => {
+        sent.push(positionOf(action));
+
+        return { response: null, contextId: `step-${sent.length}` };
+      }),
+  });
+
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const steps = yield* Steps;
+
+      for (const { position, state = "open", context } of reports) {
+        reported = {
+          ...cover,
+          state: {
+            ...cover.state,
+            state,
+            attributes: { current_position: position },
+            context,
+          },
+        };
+
+        yield* steps.step({
+          target: { entity_id: "cover.kitchen" },
+          setting: "cover.position",
+          direction: "increase",
+        });
+      }
+    }).pipe(
+      Effect.provide(
+        Steps.layer.pipe(Layer.provide(Layer.succeed(HomeAssistant, service))),
+      ),
+    ),
+  );
+
+  return sent;
+};
+
+describe("Steps.step", () => {
+  const before = { id: "before", parent_id: null, user_id: null };
+  const scene = { id: "scene", parent_id: null, user_id: "user" };
+
+  const step = (count: number) => ({
+    id: `step-${count}`,
+    parent_id: null,
+    user_id: "user",
+  });
+
+  // Home Assistant gives reports a context of their own, with no user or
+  // parent, once the step's is 5 seconds old.
+  const unattributed = (id: string) => ({ id, parent_id: null, user_id: null });
+
+  test("counts from what a scene set just after a step", async () => {
+    expect(
+      await stepUpAfter([
+        { position: 30, context: before },
+        { position: 80, context: scene },
+      ]),
+    ).toEqual([40, 90]);
+  });
+
+  test("counts from a scene still passing the step's own values", async () => {
+    expect(
+      await stepUpAfter([
+        { position: 30, context: before },
+        { position: 36, state: "opening", context: scene },
+      ]),
+    ).toEqual([40, 46]);
+  });
+
+  test("adds up quick steps before and while the cover reports them", async () => {
+    expect(
+      await stepUpAfter([
+        { position: 30, context: before },
+        { position: 30, context: before },
+        { position: 34, state: "opening", context: step(1) },
+        { position: 38, state: "opening", context: step(2) },
+      ]),
+    ).toEqual([40, 50, 60, 70]);
+  });
+
+  test("adds up steps while a slow cover reports without their context", async () => {
+    expect(
+      await stepUpAfter([
+        { position: 30, context: before },
+        { position: 33, state: "opening", context: unattributed("a") },
+        { position: 45, state: "opening", context: unattributed("b") },
+      ]),
+    ).toEqual([40, 50, 60]);
+  });
+
+  test("counts from a value off the steps' way that nobody is named for", async () => {
+    expect(
+      await stepUpAfter([
+        { position: 30, context: before },
+        { position: 80, context: unattributed("a") },
+      ]),
+    ).toEqual([40, 90]);
+  });
 });
 
 // A step reads the position and decides the next one before Home Assistant

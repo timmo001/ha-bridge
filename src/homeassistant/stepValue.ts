@@ -238,7 +238,47 @@ export const movingMemoryMillis = 60_000;
 export interface Remembered {
   readonly value: number;
   readonly at: number;
+  // What the steps that added up to the value reported and set on the way.
+  readonly path: Range;
+  // The contexts Home Assistant ran those steps in.
+  readonly contexts: ReadonlySet<string>;
+  // The context of the state the last of them started from.
+  readonly before: string | undefined;
 }
+
+// Whether something other than the remembered steps has set the entity since,
+// such as a scene, a script or someone at the wall. The value alone can't
+// say: a light or cover reports values in between on its way to the step's.
+export const setElsewhere = (
+  state: EntityState,
+  reported: number | undefined,
+  { path, contexts, before }: Remembered,
+) => {
+  const { context } = state;
+
+  if (
+    contexts.size === 0 ||
+    context === undefined ||
+    contexts.has(context.id)
+  ) {
+    return false;
+  }
+
+  const parent = context.parent_id ?? undefined;
+  const user = context.user_id ?? undefined;
+
+  const byAnotherCall =
+    context.id !== before &&
+    (parent === undefined ? user !== undefined : !contexts.has(parent));
+
+  // Home Assistant stops giving an entity's reports the step's context after
+  // 5 seconds, while a slow cover still moves. Nothing then says who set it,
+  // so the steps did as long as the value is on their way.
+  return (
+    byAnotherCall ||
+    (reported !== undefined && (reported < path.min || reported > path.max))
+  );
+};
 
 // Steps in quick succession build on the value the last one set: a moving
 // cover reports its position late, so the reported value would lose them.

@@ -38,6 +38,7 @@ const session = (
     return Effect.die(`unexpected command ${command.type}`);
   },
   callAction: () => Effect.die("unused"),
+  callActionInContext: () => Effect.die("unused"),
   getConfig: Effect.die("unused"),
   extractTarget: () => Effect.die("unused"),
   subscribe: () => Effect.die("unused"),
@@ -51,6 +52,7 @@ const homeAssistant = (
   watchEntities: () => Stream.die("unused"),
   domainEntities: () => Effect.die("unused"),
   callAction: () => Effect.die("unused"),
+  callActionInContext: () => Effect.die("unused"),
   getConfig: Effect.die("unused"),
   cameraSnapshot: () => Effect.die("unused"),
   renderTemplate: () => Effect.die("unused"),

@@ -9,6 +9,7 @@ import { HomeAssistant } from "./HomeAssistant.js";
 import {
   nextValue,
   type Remembered,
+  setElsewhere,
   startValue,
   stepSpecs,
 } from "./stepValue.js";
@@ -109,12 +110,15 @@ export class Steps extends Context.Service<Steps, StepsService>()("Steps") {
         for (const state of states) {
           const key = memoryKey(request.setting, state.entity_id);
 
-          const start = startValue(
-            spec.current(state),
-            remembered.get(key),
-            now,
-            spec.moving(state),
-          );
+          const reported = spec.current(state);
+          const last = remembered.get(key);
+
+          const earlier =
+            last === undefined || setElsewhere(state, reported, last)
+              ? undefined
+              : last;
+
+          const start = startValue(reported, earlier, now, spec.moving(state));
 
           if (start === undefined) {
             return yield* new TargetError({
@@ -129,30 +133,52 @@ export class Steps extends Context.Service<Steps, StepsService>()("Steps") {
               ? yield* temperatureStep
               : spec.defaultStep);
 
+          const value = nextValue({
+            start,
+            step: size,
+            direction: request.direction,
+            range: spec.range(state),
+            whole: spec.whole,
+          });
+
+          // Only steps that built on each other share a path.
+          const chain = start === earlier?.value ? earlier : undefined;
+          const passed = [start, value, reported ?? start];
+
           planned.push({
             key,
             entity_id: state.entity_id,
-            value: nextValue({
-              start,
-              step: size,
-              direction: request.direction,
-              range: spec.range(state),
-              whole: spec.whole,
-            }),
+            value,
+            contexts: chain?.contexts ?? new Set<string>(),
+            before: state.context?.id,
+            path: {
+              min: Math.min(...passed, chain?.path.min ?? start),
+              max: Math.max(...passed, chain?.path.max ?? start),
+            },
           });
         }
 
         return yield* Effect.forEach(
           planned,
-          ({ key, entity_id, value }) =>
-            homeAssistant.callAction(spec.toAction(entity_id, value)).pipe(
-              Effect.andThen(Clock.currentTimeMillis),
-              Effect.map((at) => {
-                remembered.set(key, { value, at });
+          ({ key, entity_id, value, contexts, before, path }) =>
+            Effect.gen(function* () {
+              const { contextId } = yield* homeAssistant.callActionInContext(
+                spec.toAction(entity_id, value),
+              );
 
-                return { entity_id, value } satisfies StepResult;
-              }),
-            ),
+              remembered.set(key, {
+                value,
+                at: yield* Clock.currentTimeMillis,
+                path,
+                contexts:
+                  contextId === undefined
+                    ? contexts
+                    : new Set([...contexts, contextId]),
+                before,
+              });
+
+              return { entity_id, value } satisfies StepResult;
+            }),
           { concurrency: "unbounded" },
         );
       }, lockSetting);

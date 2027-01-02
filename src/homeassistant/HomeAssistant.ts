@@ -30,6 +30,7 @@ import {
   LabelRegistry,
   StateChangedEvent,
   type Action,
+  type ActionOutcome,
   type CameraSnapshot,
   type HomeAssistantConfig,
   type HomeAssistantSession,
@@ -118,6 +119,10 @@ export interface HomeAssistantService {
   readonly callAction: (
     action: Action,
   ) => Effect.Effect<Schema.Json | null, HomeAssistantError | TargetError>;
+  // As callAction, with the ID of the context its state changes carry.
+  readonly callActionInContext: (
+    action: Action,
+  ) => Effect.Effect<ActionOutcome, HomeAssistantError | TargetError>;
   readonly getConfig: Effect.Effect<HomeAssistantConfig, HomeAssistantError>;
   readonly cameraSnapshot: (
     target: Target,
@@ -1196,22 +1201,25 @@ export class HomeAssistant extends Context.Service<
         },
       );
 
-      const callAction = Effect.fn("HomeAssistant.callAction")(function* (
-        action: Action,
-      ) {
-        const current = yield* connected;
+      const callActionInContext = Effect.fn("HomeAssistant.callAction")(
+        function* (action: Action) {
+          const current = yield* connected;
 
-        if (action.target === undefined) {
-          return yield* current.callAction(action);
-        }
+          if (action.target === undefined) {
+            return yield* current.callActionInContext(action);
+          }
 
-        const target = yield* resolve(
-          action.target,
-          actionDomain(action.action),
-        );
+          const target = yield* resolve(
+            action.target,
+            actionDomain(action.action),
+          );
 
-        return yield* current.callAction({ ...action, target });
-      });
+          return yield* current.callActionInContext({ ...action, target });
+        },
+      );
+
+      const callAction = (action: Action) =>
+        Effect.map(callActionInContext(action), ({ response }) => response);
 
       const getConfig = Effect.flatMap(
         connected,
@@ -1327,6 +1335,7 @@ export class HomeAssistant extends Context.Service<
         watchEntities,
         domainEntities,
         callAction,
+        callActionInContext,
         getConfig,
         cameraSnapshot: snapshot,
         renderTemplate,

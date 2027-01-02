@@ -285,6 +285,11 @@ type OutgoingMessage =
     })
   | { readonly type: "auth"; readonly access_token: string };
 
+export interface ActionOutcome {
+  readonly response: Schema.Json | null;
+  readonly contextId: string | undefined;
+}
+
 export interface HomeAssistantSession {
   readonly request: (
     command: HomeAssistantCommand,
@@ -293,6 +298,11 @@ export interface HomeAssistantSession {
   readonly callAction: (
     action: Action,
   ) => Effect.Effect<Schema.Json | null, HomeAssistantError>;
+  // As callAction, with the ID of the context Home Assistant ran it in, which
+  // the states it changes carry.
+  readonly callActionInContext: (
+    action: Action,
+  ) => Effect.Effect<ActionOutcome, HomeAssistantError>;
   readonly getConfig: Effect.Effect<HomeAssistantConfig, HomeAssistantError>;
   // What the target refers to, expanded by Home Assistant. Names aren't
   // resolved; every field must hold IDs.
@@ -318,7 +328,13 @@ const decodeConfig = Schema.decodeUnknownEffect(HomeAssistantConfig);
 const decodeExtractedTarget = Schema.decodeUnknownEffect(ExtractedTarget);
 
 const decodeActionResult = Schema.decodeUnknownEffect(
-  Schema.Struct({ response: Schema.optionalKey(Schema.Json) }),
+  Schema.Struct({
+    response: Schema.optionalKey(Schema.Json),
+    // Lenient, as the action has run by the time this is read.
+    context: Schema.optionalKey(
+      Schema.Struct({ id: Schema.optionalKey(Schema.String) }),
+    ),
+  }),
 );
 
 const failWith = (context: string) => (error: { readonly message: string }) =>
@@ -505,7 +521,7 @@ export const connect = Effect.fn("HomeAssistant.connect")(function* (options: {
     return Stream.fromQueue(queue).pipe(Stream.interruptWhen(closed));
   });
 
-  const callAction = Effect.fn("HomeAssistant.callAction")(function* (
+  const callActionInContext = Effect.fn("HomeAssistant.callAction")(function* (
     action: Action,
   ) {
     const separator = action.action.indexOf(".");
@@ -519,12 +535,18 @@ export const connect = Effect.fn("HomeAssistant.connect")(function* (options: {
       return_response: action.return_response,
     });
 
-    const { response } = yield* decodeActionResult(result).pipe(
+    const { response, context } = yield* decodeActionResult(result).pipe(
       Effect.mapError(failWith("decode action result")),
     );
 
-    return response ?? null;
+    return {
+      response: response ?? null,
+      contextId: context?.id,
+    } satisfies ActionOutcome;
   });
+
+  const callAction = (action: Action) =>
+    Effect.map(callActionInContext(action), ({ response }) => response);
 
   const getConfig = request({ type: "get_config" }).pipe(
     Effect.flatMap((result) =>
@@ -553,6 +575,7 @@ export const connect = Effect.fn("HomeAssistant.connect")(function* (options: {
   return {
     request,
     callAction,
+    callActionInContext,
     getConfig,
     extractTarget,
     subscribe,

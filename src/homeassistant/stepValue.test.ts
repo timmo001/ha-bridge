@@ -66,7 +66,13 @@ describe("nextValue", () => {
 });
 
 describe("startValue", () => {
-  const remembered = { value: 40, at: 1_000 };
+  const remembered = {
+    value: 40,
+    at: 1_000,
+    path: { min: 30, max: 40 },
+    contexts: new Set<string>(),
+    before: undefined,
+  };
 
   test("builds on the last step while it's recent", () => {
     expect(

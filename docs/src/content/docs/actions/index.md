@@ -42,7 +42,7 @@ ha-bridge cover increase-position --step 5 curtain
 ha-bridge climate decrease-temperature office
 ```
 
-Steps in quick succession add up. A cover reports its position late while it moves, so five quick steps of 5 would otherwise all start from the same position and move it 5 in all. The bridge remembers the value each step set, per entity, for 5 seconds after the last step, and for up to a minute while a cover or valve still reports opening or closing. The next step builds on that value instead of the reported one. Any other action in the domain, such as `cover stop` or an exact `cover position`, makes the next step start from the reported value again.
+Steps in quick succession add up. A cover reports its position late while it moves, so five quick steps of 5 would otherwise all start from the same position and move it 5 in all. The bridge remembers the value each step set, per entity, for 5 seconds after the last step, and for up to a minute while a cover or valve still reports opening or closing. The next step builds on that value instead of the reported one. Any other action in the domain, such as `cover stop` or an exact `cover position`, makes the next step start from the reported value again. So does anything else that sets the entity, such as a scene, a script or another app, as soon as Home Assistant reports the change.
 
 | Domain | Commands | Step without `--step` |
 | --- | --- | --- |
