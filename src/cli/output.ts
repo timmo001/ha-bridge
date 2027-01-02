@@ -239,7 +239,10 @@ export const entityLines = (
   rows: ReadonlyArray<readonly [entityId: string, line: string]>,
   terminal: boolean,
 ) => {
-  const width = Math.max(0, ...rows.map(([entityId]) => entityId.length));
+  const width = rows.reduce(
+    (max, [entityId]) => Math.max(max, entityId.length),
+    0,
+  );
 
   return rows.map(([entityId, line]) =>
     terminal

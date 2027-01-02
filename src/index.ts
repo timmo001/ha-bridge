@@ -6289,7 +6289,7 @@ const get = Command.make(
                 (update) =>
                   [update.state.entity_id, format.line(update)] as const,
               ),
-              process.stdout.isTTY,
+              Boolean(process.stdout.isTTY),
             );
 
       yield* Effect.forEach(lines, (line) => Console.log(line), {

@@ -205,9 +205,7 @@ class FakeWebSocket implements Socket.WebSocketLike {
 
     if (message.type === "get_states") {
       const states =
-        this.generation === 1
-          ? [{ entity_id: "light.kitchen", state: "off" }]
-          : fillerSnapshot("on");
+        this.generation === 1 ? initialStates : fillerSnapshot("on");
 
       this.emit("message", {
         data: JSON.stringify(resultFrame(message, states)),
@@ -274,7 +272,7 @@ class FakeWebSocket implements Socket.WebSocketLike {
       Match.when("config/floor_registry/list", () => []),
       Match.when("config/label_registry/list", () => []),
       Match.when("extract_from_target", () => ({
-        referenced_entities: ["light.kitchen"],
+        referenced_entities: extractedEntities,
         referenced_devices: [],
         referenced_areas: [],
         missing_devices: [],
@@ -324,6 +322,13 @@ let generation = 0;
 let current: FakeWebSocket | undefined;
 
 let tokenIsAdmin = true;
+
+let initialStates: ReadonlyArray<{
+  readonly entity_id: string;
+  readonly state: string;
+}> = [{ entity_id: "light.kitchen", state: "off" }];
+
+let extractedEntities: ReadonlyArray<string> = ["light.kitchen"];
 
 const configLayer = Layer.succeed(
   BridgeConfig,
@@ -680,5 +685,56 @@ describe("HomeAssistant history and logbook pieces", () => {
     expect(withAttributes.states["light.kitchen"][0].attributes).toEqual({
       brightness: 5,
     });
+  });
+});
+
+describe("HomeAssistant.getEntities", () => {
+  test("returns matched entities sorted by entity ID regardless of Home Assistant order", async () => {
+    generation = 0;
+    const previousStates = initialStates;
+    const previousExtracted = extractedEntities;
+
+    initialStates = [
+      { entity_id: "light.kitchen", state: "on" },
+      { entity_id: "cover.attic", state: "open" },
+      { entity_id: "binary_sensor.door", state: "off" },
+    ];
+    extractedEntities = ["light.kitchen", "cover.attic", "binary_sensor.door"];
+
+    try {
+      const updates = await Effect.runPromise(
+        HomeAssistant.pipe(
+          Effect.flatMap((homeAssistant) =>
+            homeAssistant.getEntities({
+              target: {
+                entity_id: [
+                  "light.kitchen",
+                  "cover.attic",
+                  "binary_sensor.door",
+                ],
+              },
+            }),
+          ),
+          // Until the bridge has connected.
+          Effect.retry({ schedule: Schedule.spaced("10 millis"), times: 200 }),
+          Effect.provide(
+            HomeAssistant.layer.pipe(
+              Layer.provide(configLayer),
+              Layer.provide(FetchHttpClient.layer),
+              Layer.provide(webSocketLayer),
+            ),
+          ),
+        ),
+      );
+
+      expect(updates.map(({ state }) => state.entity_id)).toEqual([
+        "binary_sensor.door",
+        "cover.attic",
+        "light.kitchen",
+      ]);
+    } finally {
+      initialStates = previousStates;
+      extractedEntities = previousExtracted;
+    }
   });
 });
