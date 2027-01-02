@@ -285,10 +285,12 @@ type OutgoingMessage =
     })
   | { readonly type: "auth"; readonly access_token: string };
 
-export interface ActionOutcome {
-  readonly response: Schema.Json | null;
-  readonly contextId: string | undefined;
-}
+export const ActionOutcome = Schema.Struct({
+  response: Schema.NullOr(Schema.Json),
+  contextId: Schema.UndefinedOr(Schema.String),
+});
+
+export type ActionOutcome = typeof ActionOutcome.Type;
 
 export interface HomeAssistantSession {
   readonly request: (

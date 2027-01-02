@@ -35,9 +35,12 @@ export const History = Schema.Record(Schema.String, Schema.Array(HistoryState));
 export type History = typeof History.Type;
 
 // A state as Home Assistant recorded it: null from when the entity was removed.
-export interface RecordedState extends Omit<HistoryState, "state"> {
-  readonly state: string | null;
-}
+export const RecordedState = Schema.Struct({
+  ...HistoryState.fields,
+  state: Schema.NullOr(Schema.String),
+});
+
+export type RecordedState = typeof RecordedState.Type;
 
 // Reads a `history/history_during_period` result.
 export const historyFrom = (result: Schema.Json | null) =>
