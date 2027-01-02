@@ -1,42 +1,146 @@
 ---
-title: Overview
+title: Home Assistant Bridge
 description: One shared Home Assistant connection for your machine, served to local apps over a single socket.
+mode: custom
+search:
+  keywords:
+    [overview, home assistant, cli, unix socket, websocket, bar-json, install]
 ---
 
-Home Assistant Bridge keeps one [Home Assistant](https://www.home-assistant.io) WebSocket connection open per machine and serves it to local apps over a single Unix socket. Status bars, keyboard shortcuts, scripts and your own apps all share that one connection, instead of each opening their own.
+<LandingOpening headline="One Home Assistant connection for your whole machine.">
+  <a slot="actions" href="#install">
+    Install
+  </a>
+  <a slot="actions" href="/configuration">
+    Read the docs
+  </a>
 
-```bash
-# Toggle light.desk
-ha-bridge light toggle desk
+  <DemoVideo demo="ha-bridge" />
+</LandingOpening>
 
-# Print sensor.office_temperature now and on every change, as JSON lines
-# that status bars, widgets and scripts can read
-ha-bridge watch sensor.office_temperature --bar-json
+<MovedSections
+  sections={{
+    "get-started": "/#install",
+    "how-it-fits-together": "/#what-it-does",
+  }}
+/>
+
+## Install it [#install]
+
+<InstallSwitch href="/install">
+  <InstallOption platform="Linux" variant="Arch">
+
+Add the `timmo` repository before the other repository sections in `/etc/pacman.conf`:
+
+```ini
+[timmo]
+SigLevel = PackageRequired DatabaseOptional TrustedOnly
+Server = https://packages.timmo.dev/$arch
 ```
 
-## How it fits together
+Then install the package:
 
-- `ha-bridge serve` runs as a systemd user service. It connects to Home Assistant, caches every entity's state and keeps it current.
-- Every other command is a small client. It connects to the bridge socket, makes one request and exits, or streams updates for watchers.
-- Your own scripts and apps can use the bridge too:
-  - Run the same commands. Watchers print [JSON lines](/using/bar-json) to parse.
-  - From TypeScript, use [`@timmo001/effect-ha-bridge`](/libraries) to talk to the socket directly.
-  - From any other language, speak the [bridge protocol](/using/protocol).
+```bash
+sudo pacman -Syu ha-bridge-bin
+```
 
-## Get started
+  </InstallOption>
+  <InstallOption platform="Linux" variant="Debian / Ubuntu">
 
-| Page | Why |
-| --- | --- |
-| [Install](/install) | Install the Arch package or a release build |
-| [Configuration](/configuration) | Set your Home Assistant URL and access token |
-| [Running the bridge](/running) | The user service, logs and upgrades |
-| [Actions](/actions) | Control lights, switches, covers, climate, helpers, satellites and cameras |
-| [Reading entities](/using/reading) | Read or stream entity state into scripts and status bars |
-| [Commands](/commands) | Every command, alias and flag |
-| [Libraries](/libraries) | Use the bridge or Home Assistant from your own Effect app |
-| [Migrating from Go Automate](/from-go-automate) | Command, service and config changes |
+Download the `.deb` from the [latest release](https://github.com/timmo001/ha-bridge/releases):
 
-## Machine-readable docs
+```bash
+sudo apt install ./ha-bridge_<version>_amd64.deb
+```
+
+  </InstallOption>
+  <InstallOption platform="Linux" variant="Fedora">
+
+Download the `.rpm` from the [latest release](https://github.com/timmo001/ha-bridge/releases):
+
+```bash
+sudo dnf install ./ha-bridge-<version>-1.x86_64.rpm
+```
+
+  </InstallOption>
+  <InstallOption platform="Linux" variant="Archive">
+
+Download the archive from the [latest release](https://github.com/timmo001/ha-bridge/releases) and put the binary on your `PATH`:
+
+```bash
+tar -xzf ha-bridge-<version>-linux-x86_64.tar.gz
+install -Dm755 ha-bridge ~/.local/bin/ha-bridge
+```
+
+  </InstallOption>
+  <InstallOption platform="From source">
+
+You need [mise](https://mise.jdx.dev). The binary is written to `dist/ha-bridge`.
+
+```bash
+git clone https://github.com/timmo001/ha-bridge.git
+cd ha-bridge
+mise install
+mise run build
+```
+
+  </InstallOption>
+</InstallSwitch>
+
+Then [set your Home Assistant URL and token](/configuration) and [run the bridge](/running).
+
+## What it does [#what-it-does]
+
+<FeatureGrid>
+  <Feature title="One shared connection" href="/running" link="Running the bridge">
+    Status bars, keyboard shortcuts, scripts and your own apps share one
+    Home Assistant WebSocket connection.
+  </Feature>
+  <Feature title="Control and read entities" href="/actions" link="Actions">
+    Run `ha-bridge light toggle desk`, or act on switches, covers, climate,
+    media players and more.
+  </Feature>
+  <Feature title="Built for scripts and bars" href="/using/bar-json" link="JSON lines">
+    `ha-bridge watch sensor.office_temperature --bar-json` prints a JSON line
+    now and on every change.
+  </Feature>
+  <Feature title="Libraries and coding agents" href="/libraries" link="Libraries">
+    Talk to the bridge from TypeScript, or give coding agents the skills to use
+    it.
+  </Feature>
+</FeatureGrid>
+
+## Questions
+
+<Question question="How does it avoid opening a connection per command?">
+
+`ha-bridge serve` runs as a systemd user service. It connects to Home Assistant, caches every entity's state and keeps it current. Every other command connects to the bridge's Unix socket, makes one request and exits, or streams updates for watchers.
+
+</Question>
+
+<Question question="How do my own scripts or apps talk to it?">
+
+- Run the same commands. Watchers with `--bar-json` print [JSON lines](/using/bar-json) to parse.
+- From TypeScript, use [`@timmo001/effect-ha-bridge`](/libraries) to talk to the socket directly.
+- From any other language, speak the [bridge protocol](/using/protocol).
+
+</Question>
+
+<Question question="Can coding agents use it?">
+
+Yes. [Agent Skills](/agent-skills) teach agents such as Claude Code, OpenCode and Codex to use ha-bridge, and an [OpenCode plugin](/agent-skills#opencode-plugin) adds typed tools.
+
+</Question>
+
+<Question question="Moving from Go Automate?">
+
+The commands do the same things, but actions now go through the bridge too, so it must be running. [Migrating from Go Automate](/from-go-automate) covers the command, service and config changes.
+
+</Question>
+
+<span id="machine-readable-docs"></span>
+
+<Question question="Can agents read these docs?">
 
 | URL | Use |
 | --- | --- |
@@ -44,3 +148,7 @@ ha-bridge watch sensor.office_temperature --bar-json
 | https://ha-bridge.timmo.dev/llms-full.txt | Full docs bundle |
 | https://ha-bridge.timmo.dev/mcp | Hosted MCP (search, page and navigation) |
 | `/{route}.md` | One page as Markdown |
+
+</Question>
+
+[Issues](https://github.com/timmo001/ha-bridge/issues) · [Releases](https://github.com/timmo001/ha-bridge/releases) · [Changelog](/changelog) · <a href="/llms.txt">llms.txt</a>

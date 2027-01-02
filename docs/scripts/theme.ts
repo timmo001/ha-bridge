@@ -1,5 +1,6 @@
-// Renders theme.json as Blume's tokens into theme.css, between the theme
-// markers, failing on any contrast miss. Runs before dev, build and check.
+// Renders theme.json into theme.css, between the theme markers: Blume's tokens,
+// then Groundwork's for the controls on the page. Fails on any contrast miss.
+// Runs before dev, build and check.
 import { readFile, writeFile } from "node:fs/promises";
 
 import {
@@ -15,7 +16,7 @@ const parsed = parseTheme(await readFile("theme.json", "utf8"));
 
 if (parsed._tag === "Failure") throw new Error(String(parsed.failure));
 
-const { theme, checks } = runtimeTheme(parsed.success);
+const { theme, css: tokens, checks } = runtimeTheme(parsed.success);
 const misses = checks.filter((check) => !check.passes);
 
 if (misses.length > 0) {
@@ -35,6 +36,6 @@ if (from === -1 || to < from) {
   throw new Error("theme.css is missing the theme markers");
 }
 
-const rendered = `${css.slice(0, from + start.length)}\n${blumeThemeCss(theme)}\n${css.slice(to)}`;
+const rendered = `${css.slice(0, from + start.length)}\n${blumeThemeCss(theme)}\n${tokens}\n${css.slice(to)}`;
 
 if (rendered !== css) await writeFile("theme.css", rendered);
