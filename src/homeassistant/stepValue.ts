@@ -1,9 +1,9 @@
 import {
-  Action,
+  type Action,
   Climate,
   Counter,
   Cover,
-  EntityState,
+  type EntityState,
   Humidifier,
   InputNumber,
   Light,

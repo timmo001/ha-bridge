@@ -19,13 +19,13 @@ export interface SearchKey<T, Name extends string = string> {
 /** How scored results are pruned, ordered and cut. */
 export const SelectOptions = Schema.Struct({
   /** Drop results scoring below this, from 1 to 100; default 40. */
-  minScore: Schema.optionalKey(Schema.Number),
+  minScore: Schema.optional(Schema.Number),
   /** Drop results more than this many points below the best; default 30. */
-  maxGap: Schema.optionalKey(Schema.Number),
+  maxGap: Schema.optional(Schema.Number),
   /** Maximum results, applied after ranking and the offset; default 20. */
-  limit: Schema.optionalKey(Schema.Number),
+  limit: Schema.optional(Schema.Number),
   /** Results to skip after ranking; default 0. */
-  offset: Schema.optionalKey(Schema.Number),
+  offset: Schema.optional(Schema.Number),
 });
 
 export type SelectOptions = typeof SelectOptions.Type;
@@ -34,20 +34,20 @@ export type SelectOptions = typeof SelectOptions.Type;
 export const SearchOverrides = Schema.Struct({
   ...SelectOptions.fields,
   /** Fuse match threshold per term, from 0 (exact) to 1 (anything); default 0.3. */
-  threshold: Schema.optionalKey(Schema.Number),
+  threshold: Schema.optional(Schema.Number),
   /**
    * Points taken off when a query word appears only inside other words, such
    * as "her" in "weather"; typo matches are not affected. Default 25.
    */
-  midWordPenalty: Schema.optionalKey(Schema.Number),
+  midWordPenalty: Schema.optional(Schema.Number),
   /** Shortest matched run of characters that counts; default 2. */
-  minMatchCharLength: Schema.optionalKey(Schema.Number),
+  minMatchCharLength: Schema.optional(Schema.Number),
   /**
    * Scores a match the same however long the field is. Fuse otherwise ranks
    * matches in long fields, such as log records, too low to keep. Default
    * false.
    */
-  ignoreFieldNorm: Schema.optionalKey(Schema.Boolean),
+  ignoreFieldNorm: Schema.optional(Schema.Boolean),
 });
 
 export type SearchOverrides = typeof SearchOverrides.Type;
