@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import {
+  isFresh,
   movingMemoryMillis,
   nextValue,
-  startValue,
   stepMemoryMillis,
   stepSpecs,
 } from "./stepValue.js";
@@ -65,7 +65,7 @@ describe("nextValue", () => {
   });
 });
 
-describe("startValue", () => {
+describe("isFresh", () => {
   const remembered = {
     value: 40,
     at: 1_000,
@@ -74,23 +74,17 @@ describe("startValue", () => {
     before: undefined,
   };
 
-  test("builds on the last step while it's recent", () => {
-    expect(
-      startValue(30, remembered, 1_000 + stepMemoryMillis - 1, false),
-    ).toBe(40);
+  test("stays fresh while the last step is recent", () => {
+    expect(isFresh(remembered, 1_000 + stepMemoryMillis - 1, false)).toBe(true);
   });
 
-  test("goes back to the reported value once the step is old", () => {
-    expect(startValue(30, remembered, 1_000 + stepMemoryMillis, false)).toBe(
-      30,
-    );
+  test("expires once the step is old", () => {
+    expect(isFresh(remembered, 1_000 + stepMemoryMillis, false)).toBe(false);
   });
 
-  test("keeps building on it while the entity is still moving", () => {
-    expect(startValue(30, remembered, 1_000 + stepMemoryMillis, true)).toBe(40);
-    expect(startValue(30, remembered, 1_000 + movingMemoryMillis, true)).toBe(
-      30,
-    );
+  test("stays fresh longer while the entity is still moving", () => {
+    expect(isFresh(remembered, 1_000 + stepMemoryMillis, true)).toBe(true);
+    expect(isFresh(remembered, 1_000 + movingMemoryMillis, true)).toBe(false);
   });
 });
 

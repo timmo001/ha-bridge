@@ -1,9 +1,19 @@
 import { describe, expect, test } from "bun:test";
-import { Deferred, Effect, Fiber, Layer, Predicate, Stream } from "effect";
+import {
+  Deferred,
+  type Duration,
+  Effect,
+  Fiber,
+  Layer,
+  Predicate,
+  Stream,
+} from "effect";
+import { TestClock } from "effect/testing";
 import type { Action, EntityState } from "@timmo001/effect-ha";
 import type { EntityUpdate, StepResult } from "@timmo001/effect-ha-bridge";
 import { HomeAssistant, type HomeAssistantService } from "./HomeAssistant.js";
 import { Steps } from "./Steps.js";
+import { movingMemoryMillis, stepMemoryMillis } from "./stepValue.js";
 
 type EntityContext = NonNullable<EntityState["context"]>;
 
@@ -61,6 +71,8 @@ const stepUpAfter = async (
     readonly position: number;
     readonly state?: string;
     readonly context: EntityContext;
+    readonly after?: Duration.Input;
+    readonly step?: number;
   }>,
 ) => {
   const sent: Array<number | undefined> = [];
@@ -80,7 +92,17 @@ const stepUpAfter = async (
     Effect.gen(function* () {
       const steps = yield* Steps;
 
-      for (const { position, state = "open", context } of reports) {
+      for (const {
+        position,
+        state = "open",
+        context,
+        after,
+        step,
+      } of reports) {
+        if (after !== undefined) {
+          yield* TestClock.adjust(after);
+        }
+
         reported = {
           ...cover,
           state: {
@@ -91,16 +113,27 @@ const stepUpAfter = async (
           },
         };
 
-        yield* steps.step({
-          target: { entity_id: "cover.kitchen" },
-          setting: "cover.position",
-          direction: "increase",
-        });
+        const request =
+          step === undefined
+            ? {
+                target: { entity_id: "cover.kitchen" },
+                setting: "cover.position" as const,
+                direction: "increase" as const,
+              }
+            : {
+                target: { entity_id: "cover.kitchen" },
+                setting: "cover.position" as const,
+                direction: "increase" as const,
+                step,
+              };
+
+        yield* steps.step(request);
       }
     }).pipe(
       Effect.provide(
         Steps.layer.pipe(Layer.provide(Layer.succeed(HomeAssistant, service))),
       ),
+      Effect.provide(TestClock.layer()),
     ),
   );
 
@@ -167,6 +200,102 @@ describe("Steps.step", () => {
         { position: 80, context: unattributed("a") },
       ]),
     ).toEqual([40, 90]);
+  });
+
+  test("keeps chaining when a report's parent context is one of the steps", async () => {
+    expect(
+      await stepUpAfter([
+        { position: 30, context: before },
+        {
+          position: 35,
+          state: "opening",
+          context: { id: "child", parent_id: "step-1", user_id: "user" },
+        },
+      ]),
+    ).toEqual([40, 50]);
+  });
+
+  test("counts from a report whose parent context belongs to another call", async () => {
+    expect(
+      await stepUpAfter([
+        { position: 30, context: before },
+        {
+          position: 35,
+          state: "opening",
+          context: { id: "child", parent_id: "automation-1", user_id: null },
+        },
+      ]),
+    ).toEqual([40, 45]);
+  });
+
+  test("expires step memory at 5 seconds when idle and 60 seconds while moving", async () => {
+    expect(
+      await stepUpAfter([
+        { position: 30, context: before },
+        { position: 30, context: before, after: stepMemoryMillis - 1 },
+      ]),
+    ).toEqual([40, 50]);
+
+    expect(
+      await stepUpAfter([
+        { position: 30, context: before },
+        { position: 30, context: before, after: stepMemoryMillis },
+      ]),
+    ).toEqual([40, 40]);
+
+    expect(
+      await stepUpAfter([
+        { position: 30, context: before },
+        {
+          position: 35,
+          state: "opening",
+          context: unattributed("a"),
+          after: movingMemoryMillis - 1,
+        },
+      ]),
+    ).toEqual([40, 50]);
+
+    expect(
+      await stepUpAfter([
+        { position: 30, context: before },
+        {
+          position: 35,
+          state: "opening",
+          context: unattributed("a"),
+          after: movingMemoryMillis,
+        },
+      ]),
+    ).toEqual([40, 45]);
+  });
+
+  test("drops expired path and contexts even when the cover rests at the previous target", async () => {
+    expect(
+      await stepUpAfter([
+        { position: 0, context: before, step: 50 },
+        { position: 50, context: step(1), after: "1 hour" },
+        { position: 10, context: unattributed("wall"), after: "1 second" },
+      ]),
+    ).toEqual([50, 60, 20]);
+
+    expect(
+      await stepUpAfter([
+        { position: 0, context: before, step: 50 },
+        { position: 50, context: step(1), after: "1 hour" },
+        {
+          position: 55,
+          context: { id: "child-of-1", parent_id: "step-1", user_id: null },
+          after: "1 second",
+        },
+      ]),
+    ).toEqual([50, 60, 65]);
+
+    expect(
+      await stepUpAfter([
+        { position: 0, context: before, step: 50 },
+        { position: 50, context: unattributed("rest"), after: "1 hour" },
+        { position: 55, context: step(1), after: "1 second" },
+      ]),
+    ).toEqual([50, 60, 65]);
   });
 });
 

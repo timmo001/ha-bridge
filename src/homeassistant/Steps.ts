@@ -7,10 +7,10 @@ import {
 } from "@timmo001/effect-ha-bridge";
 import { HomeAssistant } from "./HomeAssistant.js";
 import {
+  isFresh,
   nextValue,
   type Remembered,
   setElsewhere,
-  startValue,
   stepSpecs,
 } from "./stepValue.js";
 
@@ -114,11 +114,13 @@ export class Steps extends Context.Service<Steps, StepsService>()("Steps") {
           const last = remembered.get(key);
 
           const earlier =
-            last === undefined || setElsewhere(state, reported, last)
-              ? undefined
-              : last;
+            last !== undefined &&
+            isFresh(last, now, spec.moving(state)) &&
+            !setElsewhere(state, reported, last)
+              ? last
+              : undefined;
 
-          const start = startValue(reported, earlier, now, spec.moving(state));
+          const start = earlier?.value ?? reported;
 
           if (start === undefined) {
             return yield* new TargetError({
@@ -142,18 +144,17 @@ export class Steps extends Context.Service<Steps, StepsService>()("Steps") {
           });
 
           // Only steps that built on each other share a path.
-          const chain = start === earlier?.value ? earlier : undefined;
           const passed = [start, value, reported ?? start];
 
           planned.push({
             key,
             entity_id: state.entity_id,
             value,
-            contexts: chain?.contexts ?? new Set<string>(),
+            contexts: earlier?.contexts ?? new Set<string>(),
             before: state.context?.id,
             path: {
-              min: Math.min(...passed, chain?.path.min ?? start),
-              max: Math.max(...passed, chain?.path.max ?? start),
+              min: Math.min(...passed, earlier?.path.min ?? start),
+              max: Math.max(...passed, earlier?.path.max ?? start),
             },
           });
         }

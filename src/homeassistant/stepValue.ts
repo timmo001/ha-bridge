@@ -280,23 +280,16 @@ export const setElsewhere = (
   );
 };
 
-// Steps in quick succession build on the value the last one set: a moving
-// cover reports its position late, so the reported value would lose them.
-export const startValue = (
-  reported: number | undefined,
-  remembered: Remembered | undefined,
+// Whether a remembered step is still fresh enough to build on: 5 seconds
+// normally, or 60 seconds while a cover or valve still reports moving.
+export const isFresh = (
+  remembered: Remembered,
   now: number,
   moving: boolean,
 ) => {
-  if (remembered === undefined) {
-    return reported;
-  }
-
   const age = now - remembered.at;
 
-  return age < stepMemoryMillis || (moving && age < movingMemoryMillis)
-    ? remembered.value
-    : reported;
+  return age < stepMemoryMillis || (moving && age < movingMemoryMillis);
 };
 
 const decimals = (value: number) => {
