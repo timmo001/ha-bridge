@@ -109,6 +109,24 @@ const save = (config: JsonObject, read = reads) =>
 
 const saved = "ha-bridge_update_entity_config script";
 
+describe("a config tool without its domain", () => {
+  for (const name of ["update_entity_config", "delete_entity_config"]) {
+    for (const domain of ["automation", "script"]) {
+      test(`asks ${name} for the same ${domain} permission`, () => {
+        const input = { entity_id: `${domain}.lamp`, config: {} };
+        const explicit = permission(name, "domain", { domain, ...input });
+
+        expect(explicit).toEqual({
+          action: `ha-bridge.write ${name} ${domain}`,
+          resources: [`ha-bridge_${name} ${domain}`],
+          save: [`ha-bridge_${name} ${domain}`],
+        });
+        expect(permission(name, "domain", input)).toEqual(explicit);
+      });
+    }
+  }
+});
+
 describe("actions", () => {
   test("lower-cases and trims the action everywhere", () => {
     const base = "ha-bridge_call_action homeassistant.restart";

@@ -8,6 +8,7 @@ import {
   Category,
   ConditionRequest,
   ConditionResult,
+  ConfigDomain,
   FireEventRequest,
   HomeAssistantConfig,
   HomeAssistantEvent,
@@ -263,6 +264,42 @@ const collect = <A, E>(
     Stream.runCollect,
   );
 
+const isConfigDomain = Schema.is(ConfigDomain);
+
+const optionalDomain = Schema.optionalKey(ConfigDomain).annotate({
+  description: "Taken from entity_id's prefix when left out",
+});
+
+// The bridge needs the domain, which an entity ID such as automation.morning
+// already names, so callers can leave it out.
+const withDomain = <
+  I extends { readonly domain?: ConfigDomain; readonly entity_id: string },
+>(
+  input: I,
+): Effect.Effect<I & { readonly domain: ConfigDomain }, AgentError> => {
+  const dot = input.entity_id.indexOf(".");
+  const prefix = dot === -1 ? undefined : input.entity_id.slice(0, dot);
+  const domain = input.domain ?? prefix;
+
+  if (!isConfigDomain(domain)) {
+    return Effect.fail(
+      new AgentError({
+        message: `entity_id must start with automation. or script. when domain is omitted, got ${input.entity_id}`,
+      }),
+    );
+  }
+
+  if (prefix !== undefined && prefix !== domain) {
+    return Effect.fail(
+      new AgentError({
+        message: `domain ${domain} doesn't match entity_id ${input.entity_id}`,
+      }),
+    );
+  }
+
+  return Effect.succeed({ ...input, domain });
+};
+
 /** Every Code Mode tool, in the order the catalogue lists them. */
 export const agentTools: ReadonlyArray<AgentTool> = [
   tool({
@@ -411,9 +448,17 @@ export const agentTools: ReadonlyArray<AgentTool> = [
     description:
       "Read an automation's or script's config by its entity ID. Set editable only to learn whether update_entity_config can change it: Home Assistant parses its whole YAML file to answer, and updating checks anyway.",
     access: "read",
-    input: GetEntityConfigRequest,
+    input: Schema.Struct({
+      ...GetEntityConfigRequest.fields,
+      domain: optionalDomain,
+    }),
     output: EntityConfig,
-    run: (input) => withBridge((bridge) => bridge.GetEntityConfig(input)),
+    run: (input) =>
+      withDomain(input).pipe(
+        Effect.flatMap((request) =>
+          withBridge((bridge) => bridge.GetEntityConfig(request)),
+        ),
+      ),
   }),
   tool({
     name: "validate_entity_config",
@@ -496,18 +541,34 @@ export const agentTools: ReadonlyArray<AgentTool> = [
       "Replace an automation's or script's config. Validate it first with validate_entity_config.",
     access: "write",
     resource: "domain",
-    input: UpdateEntityConfigRequest,
+    input: Schema.Struct({
+      ...UpdateEntityConfigRequest.fields,
+      domain: optionalDomain,
+    }),
     output: SavedEntityConfig,
-    run: (input) => withBridge((bridge) => bridge.UpdateEntityConfig(input)),
+    run: (input) =>
+      withDomain(input).pipe(
+        Effect.flatMap((request) =>
+          withBridge((bridge) => bridge.UpdateEntityConfig(request)),
+        ),
+      ),
   }),
   tool({
     name: "delete_entity_config",
     description: "Delete an automation or script.",
     access: "write",
     resource: "domain",
-    input: EntityConfigRequest,
+    input: Schema.Struct({
+      ...EntityConfigRequest.fields,
+      domain: optionalDomain,
+    }),
     output: SavedEntityConfig,
-    run: (input) => withBridge((bridge) => bridge.DeleteEntityConfig(input)),
+    run: (input) =>
+      withDomain(input).pipe(
+        Effect.flatMap((request) =>
+          withBridge((bridge) => bridge.DeleteEntityConfig(request)),
+        ),
+      ),
   }),
   tool({
     name: "get_registry_entries",

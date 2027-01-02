@@ -457,6 +457,25 @@ const withVerdict = (resource: string, verdict: Verdict) =>
   verdict === "stays-up" ? resource : `${resource} ${verdict}`;
 
 /**
+ * A tool's resource input. A config tool's domain may be left out, and then
+ * its entity ID names it, so both ways ask for the same permission.
+ */
+const resourceValue = (resource: string, input: JsonObject) => {
+  const value = input[resource];
+  const entityId = input["entity_id"];
+
+  if (
+    resource !== "domain" ||
+    Predicate.isString(value) ||
+    !Predicate.isString(entityId)
+  ) {
+    return value;
+  }
+
+  return /^(automation|script)(?=\.)/.exec(entityId)?.[0];
+};
+
+/**
  * The permission a write asks for: the tool, narrowed by its resource input
  * when it names one, so "always allow" on call_action covers one action.
  * OpenCode judges each resource by itself and needs all of them allowed.
@@ -466,7 +485,11 @@ export const writePermission = Effect.fnUntraced(function* (
   input: JsonObject,
   read: HomeAssistantReads,
 ) {
-  const value = tool.resource === undefined ? undefined : input[tool.resource];
+  const value =
+    tool.resource === undefined
+      ? undefined
+      : resourceValue(tool.resource, input);
+
   const isAction = tool.name === "call_action";
 
   const narrowed = Predicate.isString(value)
