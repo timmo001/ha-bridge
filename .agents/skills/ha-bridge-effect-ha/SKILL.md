@@ -44,6 +44,9 @@ The bridge's `src/homeassistant/HomeAssistant.ts` drives the session: it subscri
 ## Making the change
 
 - Wire fields stay as Home Assistant sends them (`call_service`, `service_data`, `entity_id`) inside `Connection.ts` and the schemas; the package's own API uses camelCase and says action.
+- Model records with `Schema.Struct`, `Schema.Union` or a schema factory, and `export type X = typeof X.Type`. Never declare an `interface`, including one that extends `Schema.Schema.Type<typeof X>`.
+- A record that holds functions is a strict schema factory with `Schema.declare` function guards. A service's shape comes from its `make` or constructor (`Context.Service<Self>()(key, { make })`, or `Effect.Success<ReturnType<typeof ...>>`), not a hand-written type.
+- Decode with a schema every payload from the socket or REST, and any JSON or config read from disk.
 - Add the command to `HomeAssistantCommand`, or `HomeAssistantSubscription` when Home Assistant streams events for it, and decode its result with a `Schema`. Decode only the fields ha-bridge uses, with `Schema.optionalKey` where Home Assistant may omit them.
 - Fail with `HomeAssistantError` and a short context prefix, as `cameraSnapshot` and `Calendar.eventsFrom` do.
 - Export new modules from `src/index.ts` and update `packages/effect-ha/README.md` when the public API changes.

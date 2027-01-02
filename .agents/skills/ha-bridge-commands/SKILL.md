@@ -23,6 +23,14 @@ Add a new RPC only when the operation is not an action: a new read, a stream, or
 5. `src/index.ts`: the command.
 6. `src/agent/tools.ts`: a Code Mode tool, when agents should have it. The OpenCode plugin in `packages/opencode` reads this table through `ha-bridge agent tools`, so the plugin itself needs no change. Give writes a `resource` input key so "always allow" covers one action rather than the whole tool.
 
+## Records and services
+
+- Model records as Effect schemas (`Schema.Struct`, `Schema.Union` or a schema factory) with `export type X = typeof X.Type`.
+- Never declare an `interface`, including `interface X extends Schema.Schema.Type<typeof X> {}`.
+- A record that holds functions is a strict schema factory or struct whose function fields use `Schema.declare` guards, as `StepSpec` does in `src/homeassistant/stepValue.ts`.
+- Derive a service's shape from its implementation, with `Context.Service<Self>()(key, { make })` or `Effect.Success<ReturnType<typeof make>>`, instead of writing it by hand.
+- Decode with schemas where data comes in: JSON and config files, the socket and CLI input.
+
 ## CLI conventions
 
 - Reuse the helpers: `domainCommand` (domain name plus a short alias), `entityActionCommand`, `toggleCommands`, `stateWatchCommand`, `nameArgument`, `withBridge` and `failWith`. Entity commands take the name without the domain prefix.
