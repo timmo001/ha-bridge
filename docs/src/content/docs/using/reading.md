@@ -64,7 +64,7 @@ ha-bridge watch input_boolean.guest_mode \
 
 See [Bar JSON](/using/bar-json) for the output and every flag.
 
-Plain output and one `--field` print one line per entity. When the target is a single entity ID, the line is just the value; otherwise it starts with the entity ID and a tab, such as `light.bar`, a tab, then `off`.
+Plain output and one `--field` print one line per entity. When the target is a single entity ID, the line is just the value; otherwise it starts with the entity ID and a tab, such as `light.bar`, a tab, then `off`. `get` sorts its lines by entity ID, and in a terminal pads the IDs with spaces instead of the tab, so the values line up.
 
 `--bar-json` describes a single entity. With it, `get` fails when the target matches more than one entity, and `watch` fails as soon as a second entity appears.
 

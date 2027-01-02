@@ -177,6 +177,7 @@ import {
   entityBar,
   entityField,
   entityFieldValues,
+  entityLines,
   missingEntityFields,
   missingFieldMessage,
   searchLine,
@@ -6280,13 +6281,20 @@ const get = Command.make(
         return;
       }
 
-      yield* Effect.forEach(updates, (update) =>
-        Console.log(
-          output.barJson
-            ? format.line(update)
-            : plainLine(entityTarget, format.line)(update),
-        ),
-      );
+      const lines =
+        output.barJson || isSingleEntityTarget(entityTarget)
+          ? updates.map(format.line)
+          : entityLines(
+              updates.map(
+                (update) =>
+                  [update.state.entity_id, format.line(update)] as const,
+              ),
+              process.stdout.isTTY,
+            );
+
+      yield* Effect.forEach(lines, (line) => Console.log(line), {
+        discard: true,
+      });
     }).pipe(withBridge),
 ).pipe(
   Command.withAlias("g"),

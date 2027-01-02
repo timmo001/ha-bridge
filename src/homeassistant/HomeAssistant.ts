@@ -670,6 +670,7 @@ export class HomeAssistant extends Context.Service<
 
       // Fails for an entity ID the target names that has no state, which
       // reads can't show; areas and other targets just skip such entities.
+      // Sorted, as Home Assistant expands a target in no fixed order.
       const getEntities = Effect.fn("HomeAssistant.getEntities")(function* (
         request: TargetRequest,
       ) {
@@ -688,7 +689,10 @@ export class HomeAssistant extends Context.Service<
 
         const entityIds = yield* expandEntities(current, request);
 
-        return yield* Effect.forEach(knownStates(entityIds), withName);
+        return yield* Effect.forEach(
+          knownStates(entityIds.toSorted()),
+          withName,
+        );
       });
 
       const domainEntities = Effect.fn("HomeAssistant.domainEntities")(

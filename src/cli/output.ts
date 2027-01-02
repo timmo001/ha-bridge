@@ -233,6 +233,21 @@ export const searchLine = (result: SearchMatch | CommandMatch) => {
   return [result.kind, ...columns].join("\t").trimEnd();
 };
 
+// A line per entity, its ID first. In a terminal the IDs are padded so that
+// what follows lines up; elsewhere a tab follows each ID, for scripts.
+export const entityLines = (
+  rows: ReadonlyArray<readonly [entityId: string, line: string]>,
+  terminal: boolean,
+) => {
+  const width = Math.max(0, ...rows.map(([entityId]) => entityId.length));
+
+  return rows.map(([entityId, line]) =>
+    terminal
+      ? `${entityId.padEnd(width)}  ${line}`.trimEnd()
+      : `${entityId}\t${line}`,
+  );
+};
+
 // Text results print as they are; numbers, lists and objects as JSON.
 export const templateText = (result: Schema.Json) =>
   Predicate.isString(result) ? result : JSON.stringify(result);

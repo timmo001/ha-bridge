@@ -6,6 +6,7 @@ import {
   entityBar,
   entityField,
   entityFieldValues,
+  entityLines,
   missingEntityFields,
   stateTextBar,
   templateBar,
@@ -30,6 +31,27 @@ const temperature: EntityState = {
   state: "23.3",
   attributes: { unit_of_measurement: "°C" },
 };
+
+describe("entityLines", () => {
+  const rows = [
+    ["light.bar", "off"],
+    ["light.dining_table", "on"],
+  ] as const;
+
+  test("lines up the states in a terminal", () => {
+    expect(entityLines(rows, true)).toEqual([
+      "light.bar           off",
+      "light.dining_table  on",
+    ]);
+  });
+
+  test("keeps the tab for scripts", () => {
+    expect(entityLines(rows, false)).toEqual([
+      "light.bar\toff",
+      "light.dining_table\ton",
+    ]);
+  });
+});
 
 describe("stateWithUnit", () => {
   test("appends the unit", () => {
