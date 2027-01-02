@@ -3,7 +3,7 @@
 title: Home Assistant Bridge
 source: recording
 tagline: One connection to Home Assistant for your apps, terminal and agents
-note: Made-up house. These are the commands an agent runs.
+note: Made-up house, real commands. An agent can run the same ones.
 sound: docs/demos/ha-bridge.flac
 poster: "on"
 recording:

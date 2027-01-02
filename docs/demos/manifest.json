@@ -1,18 +1,18 @@
 {
   "demos": {
     "ha-bridge": {
-      "src": "https://files.timmo.dev/public/demos/ha-bridge/ha-bridge-f124a256b19a.mp4",
-      "poster": "https://files.timmo.dev/public/demos/ha-bridge/ha-bridge-f124a256b19a.webp",
-      "captions": "https://files.timmo.dev/public/demos/ha-bridge/ha-bridge-f124a256b19a.vtt",
+      "src": "https://files.timmo.dev/public/demos/ha-bridge/ha-bridge-c462c679c4a1.mp4",
+      "poster": "https://files.timmo.dev/public/demos/ha-bridge/ha-bridge-c462c679c4a1.webp",
+      "captions": "https://files.timmo.dev/public/demos/ha-bridge/ha-bridge-c462c679c4a1.vtt",
       "width": 1920,
       "height": 1080,
       "title": "Home Assistant Bridge",
       "transcript": "- Ask what's in the lounge. The light is off\n- Turn the light on from the terminal\n- Then make it turquoise",
-      "length": 19.5,
-      "size": 996420,
-      "made": "2027-01-02T11:07:01.274Z",
+      "length": 19.4,
+      "size": 1030079,
+      "made": "2027-01-02T11:10:12.417Z",
       "hash": {
-        "demo": "82a896d07d64",
+        "demo": "1f18eb1bb959",
         "sound": "d9033a013e75",
         "make": "07bfe12f4674",
         "watch": "fdea477ca16f"
