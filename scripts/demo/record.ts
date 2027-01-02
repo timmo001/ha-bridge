@@ -1,31 +1,28 @@
 // Records one take of the demo inside the namespace make.sh makes: starts a
 // throwaway Home Assistant and a bridge to it, puts a real shell beside the
-// house on one screen, types the commands, and fails unless each one had its
+// house on one page, types the commands, and fails unless each one had its
 // effect in Home Assistant and in the picture.
 import { BunRuntime, BunServices } from "@effect/platform-bun";
 import {
   Config,
   Console,
-  Data,
   Effect,
   FileSystem,
   Path,
-  Schedule,
   Schema,
   Stream,
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { framesPerSecond, openCamera } from "./camera";
 import { areas, filmedRoom, houseFiles } from "./house";
-
-class DemoError extends Data.TaggedError("DemoError")<{
-  readonly message: string;
-  readonly cause?: unknown;
-}> {}
+import { attempt, DemoError, waitFor } from "./shared";
 
 const housePort = 8123;
 const houseUrl = `http://127.0.0.1:${housePort}`;
 const stagePort = 7000;
-const display = ":77";
+
+// How much of the clip comes before the first key, in seconds
+const beforeTyping = 0.8;
 
 interface Command {
   readonly id: string;
@@ -65,8 +62,8 @@ const on: Command = {
 
 const colour: Command = {
   id: "colour",
-  run: `ha-bridge light turn-on --area ${filmedRoom.name} --color-name purple`,
-  expect: { state: "on", hue: 300 },
+  run: `ha-bridge light turn-on --area ${filmedRoom.name} --color-name turquoise`,
+  expect: { state: "on", hue: 174 },
   hold: 2.6,
 };
 
@@ -79,41 +76,34 @@ const framings = {
     cols: 40,
     rows: 17,
     font: 20.5,
-    wall: { x: 1100, y: 480 },
+    wall: { x: 1200, y: 520 },
     commands: [ask, on, colour],
   },
   wide: {
     width: 1920,
     height: 1080,
-    scale: 1.9,
+    scale: 1.875,
     layout: "wide",
     cols: 40,
     rows: 22,
     font: 17,
-    wall: { x: 1100, y: 600 },
+    wall: { x: 1264, y: 610 },
     commands: [on, colour],
   },
   tall: {
     width: 1080,
     height: 1350,
-    scale: 1080 / 390,
+    scale: 2.7,
     layout: "tall",
     cols: 40,
     rows: 8,
     font: 15,
-    wall: { x: 250, y: 580 },
+    wall: { x: 400, y: 615 },
     commands: [on, colour],
   },
 } satisfies Record<string, Framing>;
 
 const FramingName = Schema.Literals(["clip", "wide", "tall"]);
-
-const attempt = <A>(what: string, run: () => Promise<A>) =>
-  Effect.tryPromise({
-    try: run,
-    catch: (cause) =>
-      new DemoError({ message: `${what}: ${String(cause)}`, cause }),
-  });
 
 const LightState = Schema.Struct({
   state: Schema.String,
@@ -207,23 +197,6 @@ const houseCommand = <A>(
     ),
   );
 
-const waitFor = <A, E, R>(
-  what: string,
-  seconds: number,
-  check: Effect.Effect<A, E, R>,
-) =>
-  check.pipe(
-    Effect.retry(Schedule.spaced("200 millis")),
-    Effect.timeout(`${seconds} seconds`),
-    Effect.mapError(
-      (cause) =>
-        new DemoError({
-          message: `gave up after ${seconds} s: ${what}`,
-          cause,
-        }),
-    ),
-  );
-
 // Makes the made-up user and puts the lights in their rooms
 const prepareHouse = Effect.gen(function* () {
   yield* waitFor(
@@ -262,6 +235,9 @@ const prepareHouse = Effect.gen(function* () {
       body: JSON.stringify(body),
     });
   }
+
+  // It asks about its changed web settings on every page until they're confirmed
+  yield* houseCommand(token, { type: "http/config/promote" }, Schema.Unknown);
 
   const existing = yield* houseCommand(
     token,
@@ -373,7 +349,8 @@ const startStage = Effect.fn("startStage")(function* (
 
   yield* Effect.addFinalizer(() =>
     Effect.promise(async () => {
-      shell.kill();
+      // An interactive shell ignores a polite request
+      shell.kill("SIGKILL");
       await server.stop(true);
     }),
   );
@@ -476,21 +453,6 @@ const record = Effect.gen(function* () {
     font: yield* Config.String("DEMO_FONT"),
   });
 
-  yield* spawner.spawn(
-    ChildProcess.make(
-      "Xvfb",
-      [
-        display,
-        "-screen",
-        "0",
-        `${framing.width}x${framing.height}x24`,
-        "-nolisten",
-        "tcp",
-      ],
-      quiet,
-    ),
-  );
-
   const stage = new URLSearchParams({
     layout: framing.layout,
     cols: String(framing.cols),
@@ -499,59 +461,24 @@ const record = Effect.gen(function* () {
     house: `${houseUrl}/pebble-house/house`,
   });
 
-  yield* Effect.sleep("1 second");
+  const camera = yield* openCamera({
+    ...framing,
+    url: `http://127.0.0.1:${stagePort}/?${stage}`,
+    home: path.join(work, "home"),
+  });
 
-  yield* spawner.spawn(
-    ChildProcess.make(
-      "chromium",
-      [
-        "--no-sandbox",
-        "--no-first-run",
-        "--no-default-browser-check",
-        "--disable-gpu",
-        "--test-type",
-        "--password-store=basic",
-        "--force-dark-mode",
-        "--hide-scrollbars",
-        "--ozone-platform=x11",
-        "--lang=en-GB",
-        `--user-data-dir=${path.join(work, "browser")}`,
-        `--force-device-scale-factor=${framing.scale}`,
-        "--window-position=0,0",
-        `--window-size=${Math.ceil(framing.width / framing.scale)},${Math.ceil(framing.height / framing.scale)}`,
-        `--app=http://127.0.0.1:${stagePort}/?${stage}`,
-      ],
-      {
-        ...quiet,
-        env: { DISPLAY: display, HOME: path.join(work, "home") },
-      },
-    ),
-  );
-
-  const grab = [
-    "-f",
-    "x11grab",
-    "-draw_mouse",
-    "0",
-    "-framerate",
-    "30",
-    "-video_size",
-    `${framing.width}x${framing.height}`,
-    "-i",
-    display,
-  ];
-
-  // The colour of the filmed room's wall on the screen right now
+  // The colour of the filmed room's wall in the newest picture
   const wall = Effect.gen(function* () {
+    const { png } = yield* camera.latest;
+
     const shot = yield* spawner.spawn(
       ChildProcess.make(
         "ffmpeg",
         [
           "-v",
           "error",
-          ...grab,
-          "-frames:v",
-          "1",
+          "-i",
+          "-",
           "-vf",
           `crop=8:8:${framing.wall.x}:${framing.wall.y},scale=1:1`,
           "-f",
@@ -560,7 +487,7 @@ const record = Effect.gen(function* () {
           "rgb24",
           "-",
         ],
-        { ...quiet, stdout: "pipe" },
+        { ...quiet, stdin: Stream.make(png), stdout: "pipe" },
       ),
     );
 
@@ -579,61 +506,23 @@ const record = Effect.gen(function* () {
             ? red > 20 && red < 60 && blue > red * 1.4
             : command.expect.hue === undefined
               ? red > 180 && green > 130
-              : red > 130 && blue > green * 1.3,
+              : green > 150 && green > red * 1.4,
         (seen) => new DemoError({ message: JSON.stringify(seen) }),
       ),
     );
 
-  const screenshot = (name: string) =>
-    spawner
-      .exitCode(
-        ChildProcess.make(
-          "ffmpeg",
-          [
-            "-v",
-            "error",
-            "-y",
-            ...grab,
-            "-frames:v",
-            "1",
-            path.join(take, name),
-          ],
-          quiet,
-        ),
-      )
-      .pipe(Effect.ignore);
+  const keepPicture = camera.latest.pipe(
+    Effect.flatMap(({ png }) =>
+      fs.writeFile(path.join(take, "failed.png"), png),
+    ),
+    Effect.ignore,
+  );
 
   yield* waitFor("the dark room is on the screen", 60, wallLooks(ask)).pipe(
-    Effect.tapError(() => screenshot("failed.png")),
+    Effect.tapError(() => keepPicture),
   );
 
   yield* Effect.sleep("4 seconds");
-
-  // Its times are the clock's, so the marks below can use the same clock
-  const raw = path.join(work, "take.mkv");
-
-  const camera = yield* spawner.spawn(
-    ChildProcess.make(
-      "ffmpeg",
-      [
-        "-v",
-        "error",
-        "-y",
-        "-copyts",
-        ...grab,
-        "-c:v",
-        "libx264rgb",
-        "-preset",
-        "ultrafast",
-        "-qp",
-        "0",
-        raw,
-      ],
-      { ...quiet, stderr: "inherit" },
-    ),
-  );
-
-  yield* Effect.sleep("1500 millis");
 
   const marks: Array<{
     id: string;
@@ -672,7 +561,7 @@ const record = Effect.gen(function* () {
       `${command.id}: the room shows it`,
       3,
       wallLooks(command),
-    ).pipe(Effect.tapError(() => screenshot("failed.png")));
+    ).pipe(Effect.tapError(() => keepPicture));
 
     yield* Console.log(
       `${command.id}: seen ${(seconds() - entered).toFixed(2)} s after Enter`,
@@ -686,33 +575,30 @@ const record = Effect.gen(function* () {
   }
 
   yield* Effect.sleep("500 millis");
-  // SIGINT makes ffmpeg finish the file properly
-  yield* camera.kill({ killSignal: "SIGINT" }).pipe(Effect.ignore);
 
-  const began = Number(
-    yield* spawner.string(
-      ChildProcess.make("ffprobe", [
-        "-v",
-        "error",
-        "-show_entries",
-        "format=start_time",
-        "-of",
-        "csv=p=0",
-        raw,
-      ]),
-    ),
-  );
+  for (const { id, start, entered } of marks) {
+    // Each letter should be its own picture, so a slow computer shows here
+    const times = camera.times(start, entered);
 
-  const first = marks[0]?.start ?? 0;
+    const gaps = times
+      .slice(1)
+      .map((time, index) => time - (times[index] ?? time));
 
-  if (Math.abs(first - began) > 30) {
-    return yield* new DemoError({
-      message: `the footage's clock says ${began}, this one ${first}`,
-    });
+    const longest = Math.max(...gaps);
+
+    yield* Console.log(
+      `${id}: ${times.length} pictures in ${(entered - start).toFixed(2)} s of typing, none on show for over ${Math.round(longest * 1000)} ms`,
+    );
+
+    // The pause before Enter is the longest there should be
+    if (!(longest < 0.45)) {
+      return yield* new DemoError({ message: `${id}: the take is choppy` });
+    }
   }
 
-  // Half a second before the first key, whatever the camera took to start
-  const from = first - 0.5;
+  const from = (marks[0]?.start ?? 0) - beforeTyping;
+  const pictures = path.join(work, "pictures");
+  yield* camera.develop(pictures, from, seconds());
   const inFootage = (time: number) => Number((time - from).toFixed(3));
 
   const cut = yield* spawner.exitCode(
@@ -722,10 +608,10 @@ const record = Effect.gen(function* () {
         "-v",
         "error",
         "-y",
+        "-framerate",
+        String(framesPerSecond),
         "-i",
-        raw,
-        "-vf",
-        `trim=start=${(from - began).toFixed(3)},setpts=PTS-STARTPTS,fps=30`,
+        path.join(pictures, "%06d.png"),
         "-c:v",
         "libx264",
         "-preset",

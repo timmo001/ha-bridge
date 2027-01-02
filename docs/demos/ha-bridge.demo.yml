@@ -16,6 +16,6 @@ steps:
   - id: "on"
     caption: Turn the light on from the terminal
   - id: colour
-    caption: Then make it purple
+    caption: Then make it turquoise
 end:
   - ha-bridge.timmo.dev

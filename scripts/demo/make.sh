@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Records the demo clip: a terminal beside a made-up house in a throwaway Home
-# Assistant. Needs uv, bun, chromium, Xvfb, ffmpeg and Linux's user namespaces.
+# Assistant. Needs uv, bun, chromium, ffmpeg and Linux's user namespaces.
 #   GW_DEMO_TAKE=<folder> scripts/demo/make.sh [clip|wide|tall]
 # clip is the footage for docs/demos/ha-bridge.demo.yml; wide and tall are for
 # the silent loops, which loops.sh cuts.
@@ -51,7 +51,7 @@ unshare --user --map-current-user --keep-caps --net --pid --mount --fork --kill-
   bash -c '
     set -euo pipefail
     ip link set lo up
-    for folder in /tmp/.X11-unix "/run/user/$(id -u)" "$HOME/.config/ha-bridge"; do
+    for folder in "/run/user/$(id -u)" "$HOME/.config/ha-bridge"; do
       [[ ! -d $folder ]] || mount -t tmpfs -o mode=700 tmpfs "$folder"
     done
     [[ $(ip -br link | cut -d" " -f1) == lo ]] || { echo "more than lo here, not started" >&2; exit 1; }
