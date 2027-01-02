@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, Schema } from "effect";
+import { Context, Effect, Layer, Predicate, Schema } from "effect";
 import Fuse from "fuse.js";
 
 // Ported from the dot CLI's Search service in timmo001/dotfiles, with a
@@ -6,15 +6,25 @@ import Fuse from "fuse.js";
 // Home Assistant instance has far more items to search. Terms are matched
 // one at a time like the Home Assistant frontend's multiTermSortedSearch.
 
+// A schema can only check that a value is a function, not what it takes or
+// returns.
+const func = <F>() =>
+  Schema.declare((value): value is F => Predicate.isFunction(value));
+
 /** A weighted field searched by {@link SearchService.fuzzy}. */
-export interface SearchKey<T, Name extends string = string> {
-  /** Field name reported in {@link SearchResult.matched}. */
-  readonly name: Name;
-  /** Relative ranking weight; higher counts for more. */
-  readonly weight: number;
-  /** Field values for an item; arrays match each element separately. */
-  readonly getFn: (item: T) => string | readonly string[] | null | undefined;
-}
+export const SearchKey = <T, Name extends Schema.Schema<string>>(name: Name) =>
+  Schema.Struct({
+    /** Field name reported in {@link SearchResult.matched}. */
+    name,
+    /** Relative ranking weight; higher counts for more. */
+    weight: Schema.Number,
+    /** Field values for an item; arrays match each element separately. */
+    getFn: func<(item: T) => string | readonly string[] | null | undefined>(),
+  });
+
+export type SearchKey<T, Name extends string = string> = ReturnType<
+  typeof SearchKey<T, Schema.Schema<Name>>
+>["Type"];
 
 /** How scored results are pruned, ordered and cut. */
 export const SelectOptions = Schema.Struct({
@@ -53,36 +63,69 @@ export const SearchOverrides = Schema.Struct({
 export type SearchOverrides = typeof SearchOverrides.Type;
 
 /** Items, query and fields for one {@link SearchService.fuzzy} call. */
-export interface SearchInput<T, Name extends string = string> {
-  /** Items to search. */
-  readonly items: readonly T[];
-  /** Whitespace-separated terms; every term must match some field. */
-  readonly query: string;
-  /** Searchable fields. */
-  readonly keys: readonly SearchKey<T, Name>[];
-  /** Name that breaks near-ties by length, so short exact names win. */
-  readonly primary: (item: T) => string;
-  /** Tuning overrides. */
-  readonly overrides?: SearchOverrides;
-}
+export const SearchInput = <
+  Item extends Schema.Constraint,
+  Name extends Schema.Schema<string>,
+>(
+  item: Item,
+  name: Name,
+) =>
+  Schema.Struct({
+    /** Items to search. */
+    items: Schema.Array(item),
+    /** Whitespace-separated terms; every term must match some field. */
+    query: Schema.String,
+    /** Searchable fields. */
+    keys: Schema.Array(SearchKey<Item["Type"], Name>(name)),
+    /** Name that breaks near-ties by length, so short exact names win. */
+    primary: func<(item: Item["Type"]) => string>(),
+    /** Tuning overrides. */
+    overrides: Schema.optional(SearchOverrides),
+  });
+
+export type SearchInput<T, Name extends string = string> = ReturnType<
+  typeof SearchInput<Schema.Schema<T>, Schema.Schema<Name>>
+>["Type"];
 
 /** One ranked search result. */
-export interface SearchResult<T, Name extends string = string> {
-  /** Matching item. */
-  readonly item: T;
-  /** Relevance from 1 to 100; higher is closer. */
-  readonly score: number;
-  /** Fields that matched the query. */
-  readonly matched: readonly Name[];
-}
+export const SearchResult = <
+  Item extends Schema.Constraint,
+  Name extends Schema.Schema<string>,
+>(
+  item: Item,
+  name: Name,
+) =>
+  Schema.Struct({
+    /** Matching item. */
+    item,
+    /** Relevance from 1 to 100; higher is closer. */
+    score: Schema.Number,
+    /** Fields that matched the query. */
+    matched: Schema.Array(name),
+  });
+
+export type SearchResult<T, Name extends string = string> = ReturnType<
+  typeof SearchResult<Schema.Schema<T>, Schema.Schema<Name>>
+>["Type"];
 
 /** Ranked results from one {@link SearchService.fuzzy} call. */
-export interface SearchResults<T, Name extends string = string> {
-  /** Results after the offset and within the limit, best first. */
-  readonly results: readonly SearchResult<T, Name>[];
-  /** Close matches before the offset and limit were applied. */
-  readonly total: number;
-}
+export const SearchResults = <
+  Item extends Schema.Constraint,
+  Name extends Schema.Schema<string>,
+>(
+  item: Item,
+  name: Name,
+) =>
+  Schema.Struct({
+    /** Results after the offset and within the limit, best first. */
+    results: Schema.Array(SearchResult(item, name)),
+    /** Close matches before the offset and limit were applied. */
+    total: Schema.Number,
+  });
+
+export type SearchResults<T, Name extends string = string> = ReturnType<
+  typeof SearchResults<Schema.Schema<T>, Schema.Schema<Name>>
+>["Type"];
 
 /**
  * Drops results far below the best, ranks the rest by score in bands of 5,

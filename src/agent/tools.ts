@@ -98,18 +98,23 @@ export const Manifest = Schema.Struct({
 
 export type Manifest = typeof Manifest.Type;
 
-interface AgentTool {
-  readonly name: string;
-  readonly description: string;
-  readonly access: "read" | "write";
-  readonly pinned: boolean;
-  readonly timeout: Duration.Duration;
-  readonly resource: string | undefined;
-  readonly input: Schema.Json;
-  readonly call: (
-    text: string,
-  ) => Effect.Effect<string, AgentError | RpcClientError, BridgeClient>;
-}
+type Call = (
+  text: string,
+) => Effect.Effect<string, AgentError | RpcClientError, BridgeClient>;
+
+const AgentTool = Schema.Struct({
+  name: Schema.String,
+  description: Schema.String,
+  access: Schema.Literals(["read", "write"]),
+  pinned: Schema.Boolean,
+  timeout: Schema.Duration,
+  resource: Schema.UndefinedOr(Schema.String),
+  input: Schema.Json,
+  // A schema can only check that it's a function.
+  call: Schema.declare((value): value is Call => Predicate.isFunction(value)),
+});
+
+type AgentTool = typeof AgentTool.Type;
 
 const isJsonObject = Schema.is(JsonObject);
 

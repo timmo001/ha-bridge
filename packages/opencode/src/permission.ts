@@ -19,7 +19,7 @@ export const EntityFacts = Schema.Struct({
   identifiers: Schema.Array(Schema.Array(Schema.Json)),
 });
 
-export interface EntityFacts extends Schema.Schema.Type<typeof EntityFacts> {}
+export type EntityFacts = typeof EntityFacts.Type;
 
 /** What `get_entity_config` prints, as far as permissions read it. */
 const decodeEntityConfig = Schema.decodeUnknownEffect(
@@ -280,10 +280,12 @@ const isOtherDomain = (action: string) => {
 };
 
 /** Something installed or pressed, by the name of its target. */
-interface Target {
-  readonly action: string;
-  readonly name: string;
-}
+const Target = Schema.Struct({
+  action: Schema.String,
+  name: Schema.String,
+});
+
+type Target = typeof Target.Type;
 
 /** What a config shows by itself, and the targets that still need a read. */
 type Finding = Verdict | Target;

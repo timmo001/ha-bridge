@@ -33,18 +33,28 @@ const Manifest = Schema.fromJsonString(
 /** The last lines of a command's output, for error messages. */
 const tail = (text: string) => text.trim().split("\n").slice(-20).join("\n");
 
-interface RunOptions {
-  readonly cwd?: string | undefined;
-  readonly stdin?: string | undefined;
-  readonly timeout: Duration.Input;
-  readonly env?: Readonly<Record<string, string>>;
-}
+const RunOptions = Schema.Struct({
+  cwd: Schema.optional(Schema.String),
+  stdin: Schema.optional(Schema.String),
+  // Milliseconds, or a Duration string in seconds.
+  timeout: Schema.Union([
+    Schema.Number,
+    Schema.TemplateLiteral([Schema.Number, " seconds"]),
+  ]),
+  env: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+});
 
-interface Spawn {
-  cwd?: string;
-  env: Record<string, string | undefined>;
-  stdin: "ignore" | Response;
-}
+type RunOptions = typeof RunOptions.Type;
+
+const Spawn = Schema.Struct({
+  cwd: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  env: Schema.Record(Schema.String, Schema.UndefinedOr(Schema.String)),
+  stdin: Schema.mutableKey(
+    Schema.Union([Schema.Literal("ignore"), Schema.instanceOf(Response)]),
+  ),
+});
+
+type Spawn = typeof Spawn.Type;
 
 const spawnOptions = (options: RunOptions) => {
   const spawn: Spawn = {
