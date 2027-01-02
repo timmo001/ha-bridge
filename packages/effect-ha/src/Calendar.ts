@@ -3,14 +3,20 @@ import type { Action } from "./Action.js";
 import { HomeAssistantError } from "./HomeAssistantError.js";
 import type { Target } from "./Target.js";
 
-// A calendar reports `confirmed` or `tentative`. An event without `status` did
-// not report one; that is not the same as confirmed. Cancelled events are left
-// out of `calendar.get_events`.
+/**
+ * Schema for a calendar event's status. An event without one did not report
+ * it, which is not the same as confirmed. Cancelled events are left out of
+ * `calendar.get_events`.
+ */
 export const CalendarEventStatus = Schema.Literals(["confirmed", "tentative"]);
 
+/** A calendar event's reported status. */
 export type CalendarEventStatus = typeof CalendarEventStatus.Type;
 
-// `start` and `end` are ISO dates for all-day events, date-times otherwise.
+/**
+ * Schema for a calendar event. `start` and `end` are ISO dates for all-day
+ * events, date-times otherwise.
+ */
 export const CalendarEvent = Schema.Struct({
   start: Schema.String,
   end: Schema.String,
@@ -20,6 +26,7 @@ export const CalendarEvent = Schema.Struct({
   status: Schema.optionalKey(CalendarEventStatus),
 });
 
+/** A calendar event. */
 export type CalendarEvent = typeof CalendarEvent.Type;
 
 const CalendarEventsResponse = Schema.Record(
@@ -29,6 +36,7 @@ const CalendarEventsResponse = Schema.Record(
 
 const decodeResponse = Schema.decodeUnknownEffect(CalendarEventsResponse);
 
+/** Builds calendar actions and reads their responses. */
 export const Calendar = {
   // `calendar.get_events` for the events that overlap the range.
   getEvents: (

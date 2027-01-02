@@ -2,7 +2,10 @@ import { Effect, Schema } from "effect";
 import { HomeAssistantError } from "./HomeAssistantError.js";
 import { Target } from "./Target.js";
 
-// A Home Assistant action, such as `light.turn_on`, in the shape automations use.
+/**
+ * Schema for a Home Assistant action, such as `light.turn_on`, in the shape
+ * automations use.
+ */
 export const Action = Schema.Struct({
   action: Schema.String.check(Schema.isPattern(/^[a-z0-9_]+\.[a-z0-9_]+$/)),
   data: Schema.optionalKey(Schema.Record(Schema.String, Schema.Json)),
@@ -10,10 +13,13 @@ export const Action = Schema.Struct({
   return_response: Schema.optionalKey(Schema.Boolean),
 });
 
+/** A Home Assistant action and what it applies to. */
 export type Action = typeof Action.Type;
 
+/** An entity ID in one domain, such as `light.kitchen`. */
 export type EntityId<Domain extends string> = `${Domain}.${string}`;
 
+/** Makes a guard for whether an entity ID is in the domain. */
 export const isEntityIdIn =
   <const Domain extends string>(domain: Domain) =>
   (entityId: string): entityId is EntityId<Domain> =>
@@ -62,6 +68,7 @@ const switchable = (domain: string) => ({
 // Reloads a domain's YAML configuration.
 const reload = (domain: string) => () => onDomain(`${domain}.reload`);
 
+/** Builds `input_boolean` actions. */
 export const InputBoolean = {
   ...switchable("input_boolean"),
   reload: reload("input_boolean"),
@@ -107,12 +114,16 @@ const Byte = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 255 }));
 
 const LightFlash = Schema.Literals(["short", "long"]);
 
-// `light.turn_off` data. Core clamps `transition` to 0-6553 seconds.
+/**
+ * Schema for `light.turn_off` data. Core clamps `transition` to 0-6553
+ * seconds.
+ */
 export const LightTurnOffData = Schema.Struct({
   transition: Schema.optionalKey(Schema.Finite),
   flash: Schema.optionalKey(LightFlash),
 });
 
+/** Data for `light.turn_off`. */
 export type LightTurnOffData = typeof LightTurnOffData.Type;
 
 // `light.turn_on` and `light.toggle` data. Set at most one brightness field
@@ -143,6 +154,7 @@ const LightTurnOnFields = Schema.Struct({
 
 type LightTurnOnFields = typeof LightTurnOnFields.Type;
 
+/** Schema for `light.turn_on` and `light.toggle` data. */
 export const LightTurnOnData = LightTurnOnFields.check(
   exclusive<LightTurnOnFields>("brightness", [
     "brightness",
@@ -163,8 +175,10 @@ export const LightTurnOnData = LightTurnOnFields.check(
   ]),
 );
 
+/** Data for `light.turn_on` and `light.toggle`. */
 export type LightTurnOnData = typeof LightTurnOnData.Type;
 
+/** Builds `light` actions. */
 export const Light = {
   turnOn: (target: Target, data?: LightTurnOnData) =>
     onTarget("light.turn_on", target, data),
@@ -174,8 +188,10 @@ export const Light = {
     onTarget("light.toggle", target, data),
 };
 
+/** Builds `switch` actions. */
 export const Switch = switchable("switch");
 
+/** Builds `input_number` actions. */
 export const InputNumber = {
   reload: reload("input_number"),
   setValue: (target: Target, value: number) =>
@@ -184,13 +200,18 @@ export const InputNumber = {
   decrement: (target: Target) => onTarget("input_number.decrement", target),
 };
 
-// `speed` must be one of the cover's `supported_speeds`.
+/**
+ * Schema for options when moving a cover. `speed` must be one of the cover's
+ * `supported_speeds`.
+ */
 export const CoverMoveOptions = Schema.Struct({
   speed: Schema.optionalKey(Schema.String),
 });
 
+/** Options for moving a cover. */
 export type CoverMoveOptions = typeof CoverMoveOptions.Type;
 
+/** Builds `cover` actions. */
 export const Cover = {
   open: (target: Target, options?: CoverMoveOptions) =>
     onTarget("cover.open_cover", target, { speed: options?.speed }),
@@ -213,6 +234,7 @@ export const Cover = {
     }),
 };
 
+/** Schema for a climate entity's HVAC mode. */
 export const HvacMode = Schema.Literals([
   "off",
   "heat",
@@ -223,6 +245,7 @@ export const HvacMode = Schema.Literals([
   "fan_only",
 ]);
 
+/** A climate entity's HVAC mode. */
 export type HvacMode = typeof HvacMode.Type;
 
 // `climate.set_temperature` data, in the instance's temperature unit. Set
@@ -237,6 +260,7 @@ const ClimateSetTemperatureFields = Schema.Struct({
 
 type ClimateSetTemperatureFields = typeof ClimateSetTemperatureFields.Type;
 
+/** Schema for `climate.set_temperature` data. */
 export const ClimateSetTemperatureData = ClimateSetTemperatureFields.check(
   atLeastOne<ClimateSetTemperatureFields>([
     "temperature",
@@ -256,11 +280,14 @@ export const ClimateSetTemperatureData = ClimateSetTemperatureFields.check(
   ),
 );
 
+/** Data for `climate.set_temperature`. */
 export type ClimateSetTemperatureData = typeof ClimateSetTemperatureData.Type;
 
-// Mode names other than `hvac_mode` come from the entity's attributes, such as
-// `preset_modes` and `fan_modes`. Core checks `humidity` against the entity's
-// `min_humidity` and `max_humidity`.
+/**
+ * Builds `climate` actions. Mode names other than `hvac_mode` come from the
+ * entity's attributes, such as `preset_modes` and `fan_modes`. Core checks
+ * `humidity` against the entity's `min_humidity` and `max_humidity`.
+ */
 export const Climate = {
   ...switchable("climate"),
   setHvacMode: (target: Target, hvacMode: HvacMode) =>
@@ -281,7 +308,10 @@ export const Climate = {
     }),
 };
 
-// A media ID, or the value a media selector gives. Core keeps only the ID.
+/**
+ * Schema for a media ID, or the value a media selector gives. Core keeps only
+ * the ID.
+ */
 export const MediaId = Schema.Union([
   Schema.String,
   Schema.Struct({
@@ -290,16 +320,21 @@ export const MediaId = Schema.Union([
   }),
 ]);
 
+/** A media ID or media selector value. */
 export type MediaId = typeof MediaId.Type;
 
-// `assist_satellite.announce` options besides the message. `media_id` plays
-// instead of speaking the message; `preannounce` defaults to true.
+/**
+ * Schema for `assist_satellite.announce` options besides the message.
+ * `media_id` plays instead of speaking the message; `preannounce` defaults to
+ * true.
+ */
 export const AssistSatelliteAnnounceOptions = Schema.Struct({
   media_id: Schema.optionalKey(MediaId),
   preannounce: Schema.optionalKey(Schema.Boolean),
   preannounce_media_id: Schema.optionalKey(MediaId),
 });
 
+/** Options for `assist_satellite.announce`. */
 export type AssistSatelliteAnnounceOptions =
   typeof AssistSatelliteAnnounceOptions.Type;
 
@@ -314,8 +349,10 @@ const AssistSatelliteStartConversationFields = Schema.Struct({
 type AssistSatelliteStartConversationFields =
   typeof AssistSatelliteStartConversationFields.Type;
 
-// `assist_satellite.start_conversation` data. Set `start_message`,
-// `start_media_id` or both.
+/**
+ * Schema for `assist_satellite.start_conversation` data. Set `start_message`,
+ * `start_media_id` or both.
+ */
 export const AssistSatelliteStartConversationData =
   AssistSatelliteStartConversationFields.check(
     atLeastOne<AssistSatelliteStartConversationFields>([
@@ -324,16 +361,20 @@ export const AssistSatelliteStartConversationData =
     ]),
   );
 
+/** Data for `assist_satellite.start_conversation`. */
 export type AssistSatelliteStartConversationData =
   typeof AssistSatelliteStartConversationData.Type;
 
-// A possible answer to `assist_satellite.ask_question`. Sentences use Assist's
-// template syntax, such as `play {genre}`, without punctuation.
+/**
+ * Schema for a possible answer to `assist_satellite.ask_question`. Sentences
+ * use Assist's template syntax, such as `play {genre}`, without punctuation.
+ */
 export const AssistSatelliteAnswerOption = Schema.Struct({
   id: Schema.String,
   sentences: Schema.Array(Schema.NonEmptyString).check(Schema.isMinLength(1)),
 });
 
+/** A possible answer to a satellite's question. */
 export type AssistSatelliteAnswerOption =
   typeof AssistSatelliteAnswerOption.Type;
 
@@ -348,8 +389,10 @@ const AssistSatelliteAskQuestionFields = Schema.Struct({
 type AssistSatelliteAskQuestionFields =
   typeof AssistSatelliteAskQuestionFields.Type;
 
-// `assist_satellite.ask_question` data. Set `question`, `question_media_id` or
-// both.
+/**
+ * Schema for `assist_satellite.ask_question` data. Set `question`,
+ * `question_media_id` or both.
+ */
 export const AssistSatelliteAskQuestionData =
   AssistSatelliteAskQuestionFields.check(
     atLeastOne<AssistSatelliteAskQuestionFields>([
@@ -358,21 +401,27 @@ export const AssistSatelliteAskQuestionData =
     ]),
   );
 
+/** Data for `assist_satellite.ask_question`. */
 export type AssistSatelliteAskQuestionData =
   typeof AssistSatelliteAskQuestionData.Type;
 
-// The reply to `assist_satellite.ask_question`. `id` is the matched answer's
-// ID, or null when the reply matched none; `slots` holds the matched values.
+/**
+ * Schema for the reply to `assist_satellite.ask_question`. `id` is the matched
+ * answer's ID, or null when the reply matched none; `slots` holds the matched
+ * values.
+ */
 export const AssistSatelliteAnswer = Schema.Struct({
   id: Schema.NullOr(Schema.String),
   sentence: Schema.String,
   slots: Schema.Record(Schema.String, Schema.Json),
 });
 
+/** The reply to a satellite's question. */
 export type AssistSatelliteAnswer = typeof AssistSatelliteAnswer.Type;
 
 const decodeAnswer = Schema.decodeUnknownEffect(AssistSatelliteAnswer);
 
+/** Builds `assist_satellite` actions. */
 export const AssistSatellite = {
   announce: (
     target: Target,
@@ -404,18 +453,23 @@ export const AssistSatellite = {
     ),
 };
 
-// `camera.record` options. Core records 30 seconds by default, and `lookback`
-// adds seconds from before the call when the stream keeps them.
+/**
+ * Schema for `camera.record` options. Core records 30 seconds by default, and
+ * `lookback` adds seconds from before the call when the stream keeps them.
+ */
 export const CameraRecordOptions = Schema.Struct({
   duration: Schema.optionalKey(Schema.Finite),
   lookback: Schema.optionalKey(Schema.Finite),
 });
 
+/** Options for `camera.record`. */
 export type CameraRecordOptions = typeof CameraRecordOptions.Type;
 
-// `snapshot` and `record` write on the Home Assistant host, to a path in
-// `allowlist_external_dirs`. `filename` is a template, so it can use values
-// such as `{{ entity_id.name }}`.
+/**
+ * Builds `camera` actions. `snapshot` and `record` write on the Home Assistant
+ * host, to a path in `allowlist_external_dirs`. `filename` is a template, so
+ * it can use values such as `{{ entity_id.name }}`.
+ */
 export const Camera = {
   turnOn: (target: Target) => onTarget("camera.turn_on", target),
   turnOff: (target: Target) => onTarget("camera.turn_off", target),
@@ -444,22 +498,29 @@ export const Camera = {
     }),
 };
 
+/** Builds `button` actions. */
 export const Button = {
   press: (target: Target) => onTarget("button.press", target),
 };
 
+/** Builds `input_button` actions. */
 export const InputButton = {
   press: (target: Target) => onTarget("input_button.press", target),
   reload: reload("input_button"),
 };
 
-// `code` is the lock's code, when it needs one.
+/**
+ * Schema for lock action options. `code` is the lock's code, when it needs
+ * one.
+ */
 export const LockOptions = Schema.Struct({
   code: Schema.optionalKey(Schema.String),
 });
 
+/** Options for lock actions. */
 export type LockOptions = typeof LockOptions.Type;
 
+/** Builds `lock` actions. */
 export const Lock = {
   lock: (target: Target, options?: LockOptions) =>
     onTarget("lock.lock", target, { code: options?.code }),
@@ -469,6 +530,7 @@ export const Lock = {
     onTarget("lock.open", target, { code: options?.code }),
 };
 
+/** Builds `valve` actions. */
 export const Valve = {
   open: (target: Target) => onTarget("valve.open_valve", target),
   close: (target: Target) => onTarget("valve.close_valve", target),
@@ -479,7 +541,10 @@ export const Valve = {
     onTarget("valve.set_valve_position", target, { position }),
 };
 
-// `siren.turn_on` data. `tone` is one of the siren's `available_tones`.
+/**
+ * Schema for `siren.turn_on` data. `tone` is one of the siren's
+ * `available_tones`.
+ */
 export const SirenTurnOnData = Schema.Struct({
   tone: Schema.optionalKey(Schema.Union([Schema.String, Schema.Int])),
   duration: Schema.optionalKey(
@@ -488,8 +553,10 @@ export const SirenTurnOnData = Schema.Struct({
   volume_level: Schema.optionalKey(between(0, 1)),
 });
 
+/** Data for `siren.turn_on`. */
 export type SirenTurnOnData = typeof SirenTurnOnData.Type;
 
+/** Builds `siren` actions. */
 export const Siren = {
   ...switchable("siren"),
   turnOn: (target: Target, data?: SirenTurnOnData) =>
@@ -498,9 +565,11 @@ export const Siren = {
 
 const NonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
-// `remote.send_command` data. Core repeats `num_repeats` times (default 1),
-// waits `delay_secs` between commands (default 0.4) and holds each for
-// `hold_secs` (default 0).
+/**
+ * Schema for `remote.send_command` data. Core repeats `num_repeats` times
+ * (default 1), waits `delay_secs` between commands (default 0.4) and holds
+ * each for `hold_secs` (default 0).
+ */
 export const RemoteSendCommandData = Schema.Struct({
   command: Schema.Array(Schema.String).check(Schema.isMinLength(1)),
   device: Schema.optionalKey(Schema.String),
@@ -509,9 +578,13 @@ export const RemoteSendCommandData = Schema.Struct({
   hold_secs: Schema.optionalKey(Schema.Finite),
 });
 
+/** Data for `remote.send_command`. */
 export type RemoteSendCommandData = typeof RemoteSendCommandData.Type;
 
-// `remote.learn_command` data. `command_type` is `ir` (the default) or `rf`.
+/**
+ * Schema for `remote.learn_command` data. `command_type` is `ir` (the default)
+ * or `rf`.
+ */
 export const RemoteLearnCommandData = Schema.Struct({
   command: Schema.optionalKey(Schema.Array(Schema.String)),
   device: Schema.optionalKey(Schema.String),
@@ -520,8 +593,10 @@ export const RemoteLearnCommandData = Schema.Struct({
   timeout: Schema.optionalKey(NonNegativeInt),
 });
 
+/** Data for `remote.learn_command`. */
 export type RemoteLearnCommandData = typeof RemoteLearnCommandData.Type;
 
+/** Builds `remote` actions. */
 export const Remote = {
   ...switchable("remote"),
   // `activity` is one of the remote's `activity_list`.
@@ -542,12 +617,15 @@ export const Remote = {
     }),
 };
 
-// `select_next` and `select_previous` wrap round from the end by default;
-// `cycle: false` stops there instead.
+/**
+ * Schema for stepping a select. `select_next` and `select_previous` wrap round
+ * from the end by default; `cycle: false` stops there instead.
+ */
 export const SelectStepOptions = Schema.Struct({
   cycle: Schema.optionalKey(Schema.Boolean),
 });
 
+/** Options for stepping a select. */
 export type SelectStepOptions = typeof SelectStepOptions.Type;
 
 const selectable = (domain: string) => ({
@@ -561,8 +639,10 @@ const selectable = (domain: string) => ({
     onTarget(`${domain}.select_previous`, target, { cycle: options?.cycle }),
 });
 
+/** Builds `select` actions. */
 export const Select = selectable("select");
 
+/** Builds `input_select` actions. */
 export const InputSelect = {
   ...selectable("input_select"),
   // Replaces the options until Home Assistant restarts or reloads.
@@ -571,56 +651,71 @@ export const InputSelect = {
   reload: reload("input_select"),
 };
 
-// Core checks `value` against the entity's `min`, `max` and `step`.
+/**
+ * Builds `number` actions. Core checks `value` against the entity's `min`,
+ * `max` and `step`.
+ */
 export const NumberEntity = {
   setValue: (target: Target, value: number) =>
     onTarget("number.set_value", target, { value }),
 };
 
-// Core checks `value` against the entity's `min`, `max` and `pattern`.
+/**
+ * Builds `text` actions. Core checks `value` against the entity's `min`, `max`
+ * and `pattern`.
+ */
 export const Text = {
   setValue: (target: Target, value: string) =>
     onTarget("text.set_value", target, { value }),
 };
 
+/**
+ * Builds `input_text` actions. Core checks `value` against the entity's `min`,
+ * `max` and `pattern`.
+ */
 export const InputText = {
   setValue: (target: Target, value: string) =>
     onTarget("input_text.set_value", target, { value }),
   reload: reload("input_text"),
 };
 
-// A date as `YYYY-MM-DD`.
+/** Schema for a date as `YYYY-MM-DD`. */
 export const DateString = Schema.String.check(
   Schema.isPattern(/^\d{4}-\d{1,2}-\d{1,2}$/, {
     message: "Expected a date as YYYY-MM-DD",
   }),
 );
 
-// A time as `HH:MM` or `HH:MM:SS`.
+/** Schema for a time as `HH:MM` or `HH:MM:SS`. */
 export const TimeString = Schema.String.check(
   Schema.isPattern(/^\d{1,2}:\d{2}(:\d{2}(\.\d+)?)?$/, {
     message: "Expected a time as HH:MM or HH:MM:SS",
   }),
 );
 
-// A date and time, such as `2026-10-01 18:30:00` or an ISO 8601 timestamp.
-// Without an offset it's in Home Assistant's time zone.
+/**
+ * Schema for a date and time, such as `2026-10-01 18:30:00` or an ISO 8601
+ * timestamp. Without an offset it's in Home Assistant's time zone.
+ */
 export const DateTimeString = Schema.String.check(
   Schema.isPattern(/^\d{4}-\d{1,2}-\d{1,2}[T ]\d{1,2}:\d{2}/, {
     message: "Expected a date and time, such as 2026-10-01 18:30",
   }),
 );
 
+/** Builds `date` actions. */
 export const DateEntity = {
   setValue: (target: Target, date: string) =>
     onTarget("date.set_value", target, { date }),
 };
 
+/** Builds `time` actions. */
 export const TimeEntity = {
   setValue: (target: Target, time: string) =>
     onTarget("time.set_value", target, { time }),
 };
 
+/** Builds `datetime` actions. */
 export const DateTimeEntity = {
   setValue: (target: Target, datetime: string) =>
     onTarget("datetime.set_value", target, { datetime }),
@@ -635,8 +730,10 @@ const InputDateTimeSetFields = Schema.Struct({
 
 type InputDateTimeSetFields = typeof InputDateTimeSetFields.Type;
 
-// `input_datetime.set_datetime` data. Set `date`, `time` or both, or one of
-// `datetime` and `timestamp` (seconds since the Unix epoch).
+/**
+ * Schema for `input_datetime.set_datetime` data. Set `date`, `time` or both,
+ * or one of `datetime` and `timestamp` (seconds since the Unix epoch).
+ */
 export const InputDateTimeSetData = InputDateTimeSetFields.check(
   atLeastOne<InputDateTimeSetFields>(["date", "time", "datetime", "timestamp"]),
   Schema.makeFilter<InputDateTimeSetFields>((input) => {
@@ -652,14 +749,17 @@ export const InputDateTimeSetData = InputDateTimeSetFields.check(
   }),
 );
 
+/** Data for `input_datetime.set_datetime`. */
 export type InputDateTimeSetData = typeof InputDateTimeSetData.Type;
 
+/** Builds `input_datetime` actions. */
 export const InputDateTime = {
   setDateTime: (target: Target, data: InputDateTimeSetData) =>
     onTarget("input_datetime.set_datetime", target, data),
   reload: reload("input_datetime"),
 };
 
+/** Builds `counter` actions. */
 export const Counter = {
   increment: (target: Target) => onTarget("counter.increment", target),
   decrement: (target: Target) => onTarget("counter.decrement", target),
@@ -669,9 +769,10 @@ export const Counter = {
     onTarget("counter.set_value", target, { value }),
 };
 
-// Values passed to a script as `variables`.
+/** Values passed to a script as `variables`. */
 export type ScriptVariables = Readonly<Record<string, Schema.Json>>;
 
+/** Builds `script` actions. */
 export const Script = {
   // Starts the script without waiting for it to finish.
   turnOn: (target: Target, variables?: ScriptVariables) =>
@@ -687,6 +788,7 @@ export const Script = {
   reload: reload("script"),
 };
 
+/** Builds `automation` actions. */
 export const Automation = {
   turnOn: (target: Target) => onTarget("automation.turn_on", target),
   // `stopActions: false` lets running actions finish; Core stops them by
@@ -705,13 +807,16 @@ export const Automation = {
   reload: reload("automation"),
 };
 
-// Scene entity states, keyed by entity ID: a state such as `"on"`, or an
-// object with `state` and attributes such as `brightness`.
+/**
+ * Schema for scene entity states, keyed by entity ID: a state such as `"on"`,
+ * or an object with `state` and attributes such as `brightness`.
+ */
 export const SceneEntities = Schema.Record(
   Schema.String,
   Schema.Union([Schema.String, Schema.Record(Schema.String, Schema.Json)]),
 );
 
+/** Scene entity states, keyed by entity ID. */
 export type SceneEntities = typeof SceneEntities.Type;
 
 const SceneCreateFields = Schema.Struct({
@@ -724,21 +829,30 @@ const SceneCreateFields = Schema.Struct({
   snapshot_entities: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 
-// `scene.create` data. The scene lasts until Home Assistant restarts; set
-// `entities`, `snapshot_entities` (current states to capture) or both.
+/**
+ * Schema for `scene.create` data. The scene lasts until Home Assistant
+ * restarts; set `entities`, `snapshot_entities` (current states to capture) or
+ * both.
+ */
 export const SceneCreateData = SceneCreateFields.check(
   atLeastOne<typeof SceneCreateFields.Type>(["entities", "snapshot_entities"]),
 );
 
+/** Data for `scene.create`. */
 export type SceneCreateData = typeof SceneCreateData.Type;
 
-// `transition` is in seconds, for entities that support it.
+/**
+ * Schema for a scene transition. `transition` is in seconds, for entities that
+ * support it.
+ */
 export const SceneTransitionOptions = Schema.Struct({
   transition: Schema.optionalKey(Schema.Finite),
 });
 
+/** A scene transition. */
 export type SceneTransitionOptions = typeof SceneTransitionOptions.Type;
 
+/** Builds `scene` actions. */
 export const Scene = {
   turnOn: (target: Target, options?: SceneTransitionOptions) =>
     onTarget("scene.turn_on", target, { transition: options?.transition }),
@@ -751,8 +865,10 @@ export const Scene = {
   reload: reload("scene"),
 };
 
-// A duration as `HH:MM:SS` (or `HH:MM`), or seconds. Timer `change` takes a
-// leading `-` to shorten the timer.
+/**
+ * Schema for a duration as `HH:MM:SS` (or `HH:MM`), or seconds. Timer `change`
+ * takes a leading `-` to shorten the timer.
+ */
 export const DurationValue = Schema.Union([
   Schema.String.check(
     Schema.isPattern(/^-?\d+:\d{1,2}(:\d{1,2}(\.\d+)?)?$/, {
@@ -762,8 +878,10 @@ export const DurationValue = Schema.Union([
   Schema.Finite,
 ]);
 
+/** A duration, as text or seconds. */
 export type DurationValue = typeof DurationValue.Type;
 
+/** Builds `timer` actions. */
 export const Timer = {
   // Starts or restarts the timer, for `duration` or its configured one.
   start: (target: Target, duration?: DurationValue) =>
@@ -777,6 +895,7 @@ export const Timer = {
   reload: reload("timer"),
 };
 
+/** Schema for the status of a timer in a timer list. */
 export const TimerListStatus = Schema.Literals([
   "active",
   "paused",
@@ -784,10 +903,13 @@ export const TimerListStatus = Schema.Literals([
   "cancelled",
 ]);
 
+/** The status of a timer in a timer list. */
 export type TimerListStatus = typeof TimerListStatus.Type;
 
-// A timer list entity holds many timers, each with its own ID. Durations are
-// positive; `subtractTime` shortens a timer.
+/**
+ * Builds `timer_list` actions. A timer list entity holds many timers, each
+ * with its own ID. Durations are positive; `subtractTime` shortens a timer.
+ */
 export const TimerList = {
   // Starts a new timer and responds with its `timer_id`, keyed by entity ID.
   createTimer: (
@@ -831,7 +953,10 @@ const ScheduleBlock = Schema.Struct({
   data: Schema.optionalKey(Schema.Record(Schema.String, Schema.Json)),
 });
 
-// A schedule's time blocks for each day, from `schedule.get_schedule`.
+/**
+ * Schema for a schedule's time blocks for each day, from
+ * `schedule.get_schedule`.
+ */
 export const ScheduleWeek = Schema.Struct({
   monday: Schema.Array(ScheduleBlock),
   tuesday: Schema.Array(ScheduleBlock),
@@ -842,12 +967,14 @@ export const ScheduleWeek = Schema.Struct({
   sunday: Schema.Array(ScheduleBlock),
 });
 
+/** A schedule's time blocks for each day. */
 export type ScheduleWeek = typeof ScheduleWeek.Type;
 
 const decodeScheduleResponse = Schema.decodeUnknownEffect(
   Schema.Record(Schema.String, ScheduleWeek),
 );
 
+/** Builds `schedule` actions. */
 export const Schedule = {
   getSchedule: (target: Target): Action => ({
     action: "schedule.get_schedule",
@@ -882,9 +1009,11 @@ const GroupSetFields = Schema.Struct({
   remove_entities: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 
-// `group.set` data, for old-style groups made by actions. Set one of
-// `entities`, `add_entities` and `remove_entities`. `all: true` makes the
-// group on only when every member is on.
+/**
+ * Schema for `group.set` data, for old-style groups made by actions. Set one
+ * of `entities`, `add_entities` and `remove_entities`. `all: true` makes the
+ * group on only when every member is on.
+ */
 export const GroupSetData = GroupSetFields.check(
   exclusive<typeof GroupSetFields.Type>("entities", [
     "entities",
@@ -893,8 +1022,10 @@ export const GroupSetData = GroupSetFields.check(
   ]),
 );
 
+/** Data for `group.set`. */
 export type GroupSetData = typeof GroupSetData.Type;
 
+/** Builds `group` actions. */
 export const Group = {
   set: (data: GroupSetData) => onDomain("group.set", data),
   remove: (objectId: string) =>
@@ -902,8 +1033,10 @@ export const Group = {
   reload: reload("group"),
 };
 
-// Actions in the `homeassistant` domain. `turnOn`, `turnOff` and `toggle`
-// work on entities of any domain.
+/**
+ * Builds actions in the `homeassistant` domain. `turnOn`, `turnOff` and
+ * `toggle` work on entities of any domain.
+ */
 export const HomeAssistantCore = {
   turnOn: (target: Target) => onTarget("homeassistant.turn_on", target),
   turnOff: (target: Target) => onTarget("homeassistant.turn_off", target),
@@ -945,14 +1078,19 @@ const Percent = Schema.Int.check(
   Schema.isBetween({ minimum: 0, maximum: 100 }),
 );
 
-// `fan.turn_on` data. `preset_mode` is one of the fan's `preset_modes`.
+/**
+ * Schema for `fan.turn_on` data. `preset_mode` is one of the fan's
+ * `preset_modes`.
+ */
 export const FanTurnOnData = Schema.Struct({
   percentage: Schema.optionalKey(Percent),
   preset_mode: Schema.optionalKey(Schema.String),
 });
 
+/** Data for `fan.turn_on`. */
 export type FanTurnOnData = typeof FanTurnOnData.Type;
 
+/** Builds `fan` actions. */
 export const Fan = {
   ...switchable("fan"),
   turnOn: (target: Target, data?: FanTurnOnData) =>
@@ -973,6 +1111,7 @@ export const Fan = {
     onTarget("fan.set_direction", target, { direction }),
 };
 
+/** Builds `humidifier` actions. */
 export const Humidifier = {
   ...switchable("humidifier"),
   // `mode` is one of the humidifier's `available_modes`.
@@ -983,6 +1122,7 @@ export const Humidifier = {
     onTarget("humidifier.set_humidity", target, { humidity }),
 };
 
+/** Builds `water_heater` actions. */
 export const WaterHeater = {
   turnOn: (target: Target) => onTarget("water_heater.turn_on", target),
   turnOff: (target: Target) => onTarget("water_heater.turn_off", target),
@@ -1005,9 +1145,11 @@ export const WaterHeater = {
     onTarget("water_heater.set_away_mode", target, { away_mode: awayMode }),
 };
 
-// `media_player.play_media` data. `media_content_type` is a type such as
-// `music` or `url`; `enqueue` is `play` (the default), `next`, `add` or
-// `replace`; `announce` pauses what's playing for the media.
+/**
+ * Schema for `media_player.play_media` data. `media_content_type` is a type
+ * such as `music` or `url`; `enqueue` is `play` (the default), `next`, `add`
+ * or `replace`; `announce` pauses what's playing for the media.
+ */
 export const MediaPlayerPlayMediaData = Schema.Struct({
   media_content_id: Schema.String,
   media_content_type: Schema.String,
@@ -1017,14 +1159,19 @@ export const MediaPlayerPlayMediaData = Schema.Struct({
   announce: Schema.optionalKey(Schema.Boolean),
 });
 
+/** Data for `media_player.play_media`. */
 export type MediaPlayerPlayMediaData = typeof MediaPlayerPlayMediaData.Type;
 
-// Where to browse or search, from a previous `browse_media` response.
+/**
+ * Schema for where to browse or search, from a previous `browse_media`
+ * response.
+ */
 export const MediaLocation = Schema.Struct({
   mediaContentType: Schema.optionalKey(Schema.String),
   mediaContentId: Schema.optionalKey(Schema.String),
 });
 
+/** Where to browse or search for media. */
 export type MediaLocation = typeof MediaLocation.Type;
 
 const mediaLocation = (location?: MediaLocation) => ({
@@ -1035,6 +1182,7 @@ const mediaLocation = (location?: MediaLocation) => ({
 const mediaPlayerAction = (action: string) => (target: Target) =>
   onTarget(`media_player.${action}`, target);
 
+/** Builds `media_player` actions. */
 export const MediaPlayer = {
   ...switchable("media_player"),
   volumeUp: mediaPlayerAction("volume_up"),
@@ -1093,6 +1241,7 @@ export const MediaPlayer = {
 const vacuumAction = (action: string) => (target: Target) =>
   onTarget(`vacuum.${action}`, target);
 
+/** Builds `vacuum` actions. */
 export const Vacuum = {
   start: vacuumAction("start"),
   pause: vacuumAction("pause"),
@@ -1114,6 +1263,7 @@ export const Vacuum = {
 const lawnMowerAction = (action: string) => (target: Target) =>
   onTarget(`lawn_mower.${action}`, target);
 
+/** Builds `lawn_mower` actions. */
 export const LawnMower = {
   startMowing: lawnMowerAction("start_mowing"),
   pause: lawnMowerAction("pause"),
@@ -1127,7 +1277,10 @@ const alarmAction =
       code: options?.code,
     });
 
-// `code` is the panel's code, when it needs one.
+/**
+ * Builds `alarm_control_panel` actions. `code` is the panel's code, when it
+ * needs one.
+ */
 export const AlarmControlPanel = {
   disarm: alarmAction("alarm_disarm"),
   armHome: alarmAction("alarm_arm_home"),
@@ -1138,6 +1291,7 @@ export const AlarmControlPanel = {
   trigger: alarmAction("alarm_trigger"),
 };
 
+/** Builds `update` actions. */
 export const Update = {
   // Installs `version`, or the latest. `backup` backs up first, where the
   // integration supports it.
@@ -1153,13 +1307,16 @@ export const Update = {
   clearSkipped: (target: Target) => onTarget("update.clear_skipped", target),
 };
 
+/** Schema for a notification's message. */
 export const NotifyMessage = Schema.Struct({
   message: Schema.String,
   title: Schema.optionalKey(Schema.String),
 });
 
+/** A notification's message. */
 export type NotifyMessage = typeof NotifyMessage.Type;
 
+/** Builds `notify` actions. */
 export const Notify = {
   // Sends to a notify entity.
   sendMessage: (target: Target, message: NotifyMessage) =>
@@ -1172,6 +1329,7 @@ export const Notify = {
   ) => onDomain(`notify.${service}`, { ...message }),
 };
 
+/** Builds `persistent_notification` actions. */
 export const PersistentNotification = {
   // Reusing a `notificationId` replaces that notification.
   create: (message: NotifyMessage & { readonly notificationId?: string }) =>
@@ -1187,14 +1345,17 @@ export const PersistentNotification = {
   dismissAll: () => onDomain("persistent_notification.dismiss_all"),
 };
 
+/** Schema for `tts.speak` options. */
 export const TtsSpeakOptions = Schema.Struct({
   language: Schema.optionalKey(Schema.String),
   cache: Schema.optionalKey(Schema.Boolean),
   options: Schema.optionalKey(Schema.Record(Schema.String, Schema.Json)),
 });
 
+/** Options for `tts.speak`. */
 export type TtsSpeakOptions = typeof TtsSpeakOptions.Type;
 
+/** Builds `tts` actions. */
 export const Tts = {
   // Speaks `message` with a TTS entity on a media player.
   speak: (
@@ -1214,10 +1375,13 @@ export const Tts = {
   clearCache: (days?: number) => onDomain("tts.clear_cache", { days }),
 };
 
+/** The status of a to-do item. */
 export type TodoStatus = "needs_action" | "completed";
 
-// Fields for a to-do item. Set at most one of `due_date` (`YYYY-MM-DD`) and
-// `due_datetime`.
+/**
+ * Schema for a to-do item's fields. Set at most one of `due_date`
+ * (`YYYY-MM-DD`) and `due_datetime`.
+ */
 export const TodoItemFields = Schema.Struct({
   due_date: Schema.optionalKey(DateString),
   due_datetime: Schema.optionalKey(DateTimeString),
@@ -1231,8 +1395,10 @@ export const TodoItemFields = Schema.Struct({
   ),
 );
 
+/** A to-do item's fields. */
 export type TodoItemFields = typeof TodoItemFields.Type;
 
+/** Builds `todo` actions. */
 export const Todo = {
   // Responds with the list's items, optionally only those with `status`.
   getItems: (target: Target, status?: ReadonlyArray<TodoStatus>): Action => ({
@@ -1256,6 +1422,7 @@ export const Todo = {
     onTarget("todo.remove_completed_items", target),
 };
 
+/** Builds `weather` actions. */
 export const Weather = {
   // Responds with forecasts keyed by entity ID.
   getForecasts: (
@@ -1267,6 +1434,7 @@ export const Weather = {
   }),
 };
 
+/** Builds `conversation` actions. */
 export const Conversation = {
   // Sends `text` to a conversation agent and responds with its reply.
   process: (
@@ -1295,6 +1463,7 @@ export const Conversation = {
     }),
 };
 
+/** Builds `ai_task` actions. */
 export const AiTask = {
   // Responds with generated data, matching `structure` when given.
   generateData: (
@@ -1350,9 +1519,10 @@ export const AiTask = {
   }),
 };
 
-// A question for `AiTask.evaluate`: yes or no (`noul`), one of the
-// `criteria` by key (`choice`), or a rating against the ordered `criteria`
-// (`score`).
+/**
+ * A question for `AiTask.evaluate`: yes or no (`noul`), one of the `criteria`
+ * by key (`choice`), or a rating against the ordered `criteria` (`score`).
+ */
 export type EvaluationQuestion =
   | { readonly type: "noul"; readonly instructions: string }
   | {
@@ -1366,6 +1536,7 @@ export type EvaluationQuestion =
       readonly criteria: ReadonlyArray<string>;
     };
 
+/** Builds `image` actions. */
 export const Image = {
   // Saves the image to `filename` on the Home Assistant host. The path must
   // be allowed by `allowlist_external_dirs`.
@@ -1373,25 +1544,35 @@ export const Image = {
     onTarget("image.snapshot", target, { filename }),
 };
 
-// `select_next` and `select_previous` stop at the end of the collection by
-// default; `wrap` goes round to the other end instead.
+/**
+ * Schema for stepping an image collection. `select_next` and `select_previous`
+ * stop at the end of the collection by default; `wrap` goes round to the other
+ * end instead.
+ */
 export const CollectionImageStepOptions = Schema.Struct({
   wrap: Schema.optionalKey(Schema.Boolean),
 });
 
+/** Options for stepping an image collection. */
 export type CollectionImageStepOptions = typeof CollectionImageStepOptions.Type;
 
-// `media_content_id` is the media source ID of an image, which doesn't have to
-// be in the collection. `media_content_type` is its type, such as `image/jpeg`.
+/**
+ * Schema for an image to show. `media_content_id` is the media source ID of an
+ * image, which doesn't have to be in the collection. `media_content_type` is
+ * its type, such as `image/jpeg`.
+ */
 export const CollectionImageMedia = Schema.Struct({
   media_content_id: Schema.String,
   media_content_type: Schema.String,
 });
 
+/** An image to show from a media source. */
 export type CollectionImageMedia = typeof CollectionImageMedia.Type;
 
-// Changes what an Image Collection helper's image entity shows. Needs Home
-// Assistant 2027.1 or newer.
+/**
+ * Builds actions that change what an Image Collection helper's image entity
+ * shows. Needs Home Assistant 2027.1 or newer.
+ */
 export const CollectionImage = {
   selectImage: (target: Target, image: CollectionImageMedia) =>
     onTarget("collection_image.select_image", target, { image }),
@@ -1408,18 +1589,24 @@ export const CollectionImage = {
   shuffle: (target: Target) => onTarget("collection_image.shuffle", target),
 };
 
+/** Builds `image_processing` actions. */
 export const ImageProcessing = {
   scan: (target: Target) => onTarget("image_processing.scan", target),
 };
 
-// When a new event happens: all-day dates (end is exclusive), date-times,
-// or all day a number of days or weeks from today.
+/**
+ * When a new event happens: all-day dates (end is exclusive), date-times, or
+ * all day a number of days or weeks from today.
+ */
 export type CalendarEventWhen =
   | { readonly startDate: string; readonly endDate: string }
   | { readonly startDateTime: string; readonly endDateTime: string }
   | { readonly in: { readonly days: number } | { readonly weeks: number } };
 
-// Adds an event to a calendar. `calendar.get_events` is on `Calendar`.
+/**
+ * Builds the action that adds an event to a calendar. `calendar.get_events` is
+ * on `Calendar`.
+ */
 export const CalendarActions = {
   createEvent: (
     target: Target,
@@ -1449,21 +1636,27 @@ const DeviceTrackerSeeFields = Schema.Struct({
   battery: Schema.optionalKey(Percent),
 });
 
-// `device_tracker.see` data, for legacy trackers. Set `mac`, `dev_id` or
-// both to say which device; `location_name` is a zone name, `home` or
-// `not_home`.
+/**
+ * Schema for `device_tracker.see` data, for legacy trackers. Set `mac`,
+ * `dev_id` or both to say which device; `location_name` is a zone name, `home`
+ * or `not_home`.
+ */
 export const DeviceTrackerSeeData = DeviceTrackerSeeFields.check(
   atLeastOne<typeof DeviceTrackerSeeFields.Type>(["mac", "dev_id"]),
 );
 
+/** Data for `device_tracker.see`. */
 export type DeviceTrackerSeeData = typeof DeviceTrackerSeeData.Type;
 
+/** Builds `device_tracker` actions. */
 export const DeviceTracker = {
   see: (data: DeviceTrackerSeeData) => onDomain("device_tracker.see", data),
 };
 
+/** Builds `alert` actions. */
 export const Alert = switchable("alert");
 
+/** Builds `utility_meter` actions. */
 export const UtilityMeter = {
   // Resets the meters behind these tariff selects, every tariff at once.
   reset: (entityIds: ReadonlyArray<EntityId<"select">>) =>
@@ -1473,6 +1666,7 @@ export const UtilityMeter = {
     onTarget("utility_meter.calibrate", target, { value }),
 };
 
+/** Builds `logbook` actions. */
 export const Logbook = {
   // Adds an entry, such as "Kitchen is being used". `entityId` ties the entry
   // to an entity; `domain` picks its icon.
@@ -1489,6 +1683,7 @@ export const Logbook = {
     }),
 };
 
+/** Schema for the level of a system log entry. */
 export const SystemLogLevel = Schema.Literals([
   "debug",
   "info",
@@ -1497,8 +1692,10 @@ export const SystemLogLevel = Schema.Literals([
   "critical",
 ]);
 
+/** The level of a system log entry. */
 export type SystemLogLevel = typeof SystemLogLevel.Type;
 
+/** Builds `system_log` actions. */
 export const SystemLog = {
   // Writes to the log and the system log. Core uses `error` and the
   // `homeassistant.components.system_log.external` logger by default.
@@ -1514,6 +1711,7 @@ export const SystemLog = {
   clear: () => onDomain("system_log.clear"),
 };
 
+/** Schema for a logger's level. */
 export const LogLevel = Schema.Literals([
   "debug",
   "info",
@@ -1523,8 +1721,10 @@ export const LogLevel = Schema.Literals([
   "critical",
 ]);
 
+/** A logger's level. */
 export type LogLevel = typeof LogLevel.Type;
 
+/** Builds `logger` actions. */
 export const LoggerActions = {
   setDefaultLevel: (level: LogLevel) =>
     onDomain("logger.set_default_level", { level }),
@@ -1536,15 +1736,18 @@ export const LoggerActions = {
 
 const Days = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 365 }));
 
-// `recorder.purge` data. `keep_days` defaults to the recorder's
-// `purge_keep_days`; `repack` frees the disk space; `apply_filter` also
-// removes what the recorder's filters now exclude.
+/**
+ * Schema for `recorder.purge` data. `keep_days` defaults to the recorder's
+ * `purge_keep_days`; `repack` frees the disk space; `apply_filter` also
+ * removes what the recorder's filters now exclude.
+ */
 export const RecorderPurgeData = Schema.Struct({
   keep_days: Schema.optionalKey(Days),
   repack: Schema.optionalKey(Schema.Boolean),
   apply_filter: Schema.optionalKey(Schema.Boolean),
 });
 
+/** Data for `recorder.purge`. */
 export type RecorderPurgeData = typeof RecorderPurgeData.Type;
 
 // What `recorder.purge_entities` removes: entities from `target`, whole
@@ -1558,6 +1761,7 @@ const RecorderPurgeEntitiesFields = Schema.Struct({
   keepDays: Schema.optionalKey(Days),
 });
 
+/** Schema for which entities' history to purge. */
 export const RecorderPurgeEntitiesOptions = RecorderPurgeEntitiesFields.check(
   atLeastOne<typeof RecorderPurgeEntitiesFields.Type>([
     "target",
@@ -1566,9 +1770,11 @@ export const RecorderPurgeEntitiesOptions = RecorderPurgeEntitiesFields.check(
   ]),
 );
 
+/** Which entities' history to purge. */
 export type RecorderPurgeEntitiesOptions =
   typeof RecorderPurgeEntitiesOptions.Type;
 
+/** Schema for the length of one statistics period. */
 export const StatisticsPeriod = Schema.Literals([
   "5minute",
   "hour",
@@ -1578,8 +1784,10 @@ export const StatisticsPeriod = Schema.Literals([
   "year",
 ]);
 
+/** The length of one statistics period. */
 export type StatisticsPeriod = typeof StatisticsPeriod.Type;
 
+/** Schema for a kind of statistic value. */
 export const StatisticType = Schema.Literals([
   "change",
   "last_reset",
@@ -1590,10 +1798,14 @@ export const StatisticType = Schema.Literals([
   "sum",
 ]);
 
+/** A kind of statistic value. */
 export type StatisticType = typeof StatisticType.Type;
 
-// `recorder.get_statistics` data. `statistic_ids` are entity IDs or external
-// statistic IDs; `units` converts by unit class, such as `{ "energy": "kWh" }`.
+/**
+ * Schema for `recorder.get_statistics` data. `statistic_ids` are entity IDs or
+ * external statistic IDs; `units` converts by unit class, such as `{ "energy":
+ * "kWh" }`.
+ */
 export const RecorderGetStatisticsData = Schema.Struct({
   start_time: DateTimeString,
   end_time: Schema.optionalKey(DateTimeString),
@@ -1603,10 +1815,13 @@ export const RecorderGetStatisticsData = Schema.Struct({
   units: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
 });
 
+/** Data for `recorder.get_statistics`. */
 export type RecorderGetStatisticsData = typeof RecorderGetStatisticsData.Type;
 
-// One period of a statistic. Times are UTC ISO 8601; only the requested
-// types with a value are present.
+/**
+ * Schema for one period of a statistic. Times are UTC ISO 8601; only the
+ * requested types with a value are present.
+ */
 export const StatisticRow = Schema.Struct({
   start: Schema.String,
   end: Schema.String,
@@ -1619,6 +1834,7 @@ export const StatisticRow = Schema.Struct({
   change: Schema.optionalKey(Schema.Finite),
 });
 
+/** One period of a statistic. */
 export type StatisticRow = typeof StatisticRow.Type;
 
 const decodeStatisticsResponse = Schema.decodeUnknownEffect(
@@ -1627,9 +1843,11 @@ const decodeStatisticsResponse = Schema.decodeUnknownEffect(
   }),
 );
 
-// `recorder.get_history` data: up to 100 entities. Home Assistant refuses an
-// entity with more than 1000 changes in the window unless
-// `allow_truncation` is set, which returns the first 1000 instead.
+/**
+ * Schema for `recorder.get_history` data: up to 100 entities. Home Assistant
+ * refuses an entity with more than 1000 changes in the window unless
+ * `allow_truncation` is set, which returns the first 1000 instead.
+ */
 export const RecorderGetHistoryData = Schema.Struct({
   start_time: DateTimeString,
   end_time: Schema.optionalKey(DateTimeString),
@@ -1640,29 +1858,37 @@ export const RecorderGetHistoryData = Schema.Struct({
   allow_truncation: Schema.optionalKey(Schema.Boolean),
 });
 
+/** Data for `recorder.get_history`. */
 export type RecorderGetHistoryData = typeof RecorderGetHistoryData.Type;
 
-// One state an entity held, from `start` to `end`, as UTC ISO 8601. Repeats
-// of the same state are merged, without attributes.
+/**
+ * Schema for one state an entity held, from `start` to `end`, as UTC ISO 8601.
+ * Repeats of the same state are merged, without attributes.
+ */
 export const HistoryPeriod = Schema.Struct({
   start: Schema.String,
   end: Schema.String,
   state: Schema.String,
 });
 
+/** One state an entity held for a period. */
 export type HistoryPeriod = typeof HistoryPeriod.Type;
 
-// Each entity's periods, keyed by entity ID. `truncated` lists the entities
-// cut off at 1000 changes, and is only there with `allow_truncation`.
+/**
+ * Schema for each entity's periods, keyed by entity ID. `truncated` lists the
+ * entities cut off at 1000 changes, and is only there with `allow_truncation`.
+ */
 export const RecorderHistory = Schema.Struct({
   history: Schema.Record(Schema.String, Schema.Array(HistoryPeriod)),
   truncated: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 
+/** Each entity's history periods. */
 export type RecorderHistory = typeof RecorderHistory.Type;
 
 const decodeHistoryResponse = Schema.decodeUnknownEffect(RecorderHistory);
 
+/** Builds `recorder` actions. */
 export const Recorder = {
   purge: (data?: RecorderPurgeData) => onDomain("recorder.purge", data),
   purgeEntities: (options: RecorderPurgeEntitiesOptions): Action => {
@@ -1720,23 +1946,30 @@ const FrontendSetThemeFields = Schema.Struct({
 
 type FrontendSetThemeFields = typeof FrontendSetThemeFields.Type;
 
-// `frontend.set_theme` data. `name` sets the default theme, or with `mode`
-// the default for that mode; `name_dark` sets the dark mode default. The
-// theme name `none` goes back to Home Assistant's own theme.
+/**
+ * Schema for `frontend.set_theme` data. `name` sets the default theme, or with
+ * `mode` the default for that mode; `name_dark` sets the dark mode default.
+ * The theme name `none` goes back to Home Assistant's own theme.
+ */
 export const FrontendSetThemeData = FrontendSetThemeFields.check(
   atLeastOne<FrontendSetThemeFields>(["name", "name_dark"]),
   exclusive<FrontendSetThemeFields>("dark mode", ["name_dark", "mode"]),
 );
 
+/** Data for `frontend.set_theme`. */
 export type FrontendSetThemeData = typeof FrontendSetThemeData.Type;
 
+/** Builds `frontend` actions. */
 export const Frontend = {
   setTheme: (data: FrontendSetThemeData) =>
     onDomain("frontend.set_theme", data),
   reloadThemes: () => onDomain("frontend.reload_themes"),
 };
 
-// Without the Supervisor only; with it, back up through `Hassio`.
+/**
+ * Builds `backup` actions, for installations without the Supervisor. With it,
+ * back up through `Hassio`.
+ */
 export const Backup = {
   // Backs up Home Assistant to the default backup location.
   create: () => onDomain("backup.create"),
@@ -1744,8 +1977,10 @@ export const Backup = {
   createAutomatic: () => onDomain("backup.create_automatic"),
 };
 
-// `wake_on_lan.send_magic_packet` data. Core broadcasts on port 9 to the
-// whole network by default.
+/**
+ * Schema for `wake_on_lan.send_magic_packet` data. Core broadcasts on port 9
+ * to the whole network by default.
+ */
 export const WakeOnLanData = Schema.Struct({
   mac: Schema.String,
   secureon_password: Schema.optionalKey(Schema.String),
@@ -1755,14 +1990,18 @@ export const WakeOnLanData = Schema.Struct({
   ),
 });
 
+/** Data for `wake_on_lan.send_magic_packet`. */
 export type WakeOnLanData = typeof WakeOnLanData.Type;
 
+/** Builds `wake_on_lan` actions. */
 export const WakeOnLan = {
   sendMagicPacket: (data: WakeOnLanData) =>
     onDomain("wake_on_lan.send_magic_packet", data),
 };
 
-// Domains whose only action reloads their YAML configuration.
+/**
+ * Schema for the domains whose only action reloads their YAML configuration.
+ */
 export const YamlReloadDomain = Schema.Literals([
   "bayesian",
   "command_line",
@@ -1781,19 +2020,24 @@ export const YamlReloadDomain = Schema.Literals([
   "zone",
 ]);
 
+/** A domain whose only action reloads its YAML. */
 export type YamlReloadDomain = typeof YamlReloadDomain.Type;
 
+/** Builds the action that reloads a domain's YAML configuration. */
 export const reloadYaml = (domain: YamlReloadDomain) =>
   onDomain(`${domain}.reload`);
 
-// An app's slug, such as `core_ssh`.
+/** Schema for an app's slug, such as `core_ssh`. */
 export const AppSlug = Schema.String.check(
   Schema.isPattern(/^[-_.A-Za-z0-9]+$/, {
     message: "Expected an app slug, such as core_ssh",
   }),
 );
 
-// Folders a Supervisor backup can hold besides Home Assistant and apps.
+/**
+ * Schema for the folders a Supervisor backup can hold besides Home Assistant
+ * and apps.
+ */
 export const BackupFolder = Schema.Literals([
   "share",
   "addons/local",
@@ -1801,6 +2045,7 @@ export const BackupFolder = Schema.Literals([
   "media",
 ]);
 
+/** A folder a Supervisor backup can hold. */
 export type BackupFolder = typeof BackupFolder.Type;
 
 const backupOptionFields = {
@@ -1817,27 +2062,34 @@ const partialFields = {
   apps: Schema.optionalKey(Schema.Array(AppSlug)),
 };
 
-// `hassio.backup_full` data. `name` defaults to the date and time,
-// `compressed` to true, and `location` (a backup mount) to local storage.
+/**
+ * Schema for `hassio.backup_full` data. `name` defaults to the date and time,
+ * `compressed` to true, and `location` (a backup mount) to local storage.
+ */
 export const HassioBackupFullData = Schema.Struct(backupOptionFields);
 
+/** Data for `hassio.backup_full`. */
 export type HassioBackupFullData = typeof HassioBackupFullData.Type;
 
-// `hassio.backup_partial` data: what to back up, and the same options as a
-// full backup.
+/**
+ * Schema for `hassio.backup_partial` data: what to back up, and the same
+ * options as a full backup.
+ */
 export const HassioBackupPartialData = Schema.Struct({
   ...backupOptionFields,
   ...partialFields,
 });
 
+/** Data for `hassio.backup_partial`. */
 export type HassioBackupPartialData = typeof HassioBackupPartialData.Type;
 
-// `hassio.restore_partial` data besides the backup's slug.
+/** Schema for `hassio.restore_partial` data besides the backup's slug. */
 export const HassioRestorePartialData = Schema.Struct({
   ...partialFields,
   password: Schema.optionalKey(Schema.String),
 });
 
+/** Data for `hassio.restore_partial`. */
 export type HassioRestorePartialData = typeof HassioRestorePartialData.Type;
 
 const decodeBackupResponse = Schema.decodeUnknownEffect(
@@ -1847,7 +2099,7 @@ const decodeBackupResponse = Schema.decodeUnknownEffect(
 const appAction = (action: string) => (app: string) =>
   onDomain(`hassio.${action}`, { app });
 
-// Supervisor actions, on installations with the Supervisor.
+/** Builds `hassio` actions, on installations with the Supervisor. */
 export const Hassio = {
   appStart: appAction("app_start"),
   appStop: appAction("app_stop"),
@@ -1888,7 +2140,7 @@ export const Hassio = {
     onDomain("hassio.mount_reload", { device_id: deviceId }),
 };
 
-// Values passed to a configured command, which its templates read.
+/** Values passed to a configured command, which its templates read. */
 export type CommandVariables = Readonly<Record<string, Schema.Json>>;
 
 const decodeResponse =
@@ -1923,14 +2175,17 @@ const configuredCommand = (domain: string) => ({
   reload: reload(domain),
 });
 
+/** Schema for a shell command's response. */
 export const ShellCommandResponse = Schema.Struct({
   stdout: Schema.String,
   stderr: Schema.String,
   returncode: Schema.Int,
 });
 
+/** A shell command's response. */
 export type ShellCommandResponse = typeof ShellCommandResponse.Type;
 
+/** Builds `shell_command` actions. */
 export const ShellCommand = {
   ...configuredCommand("shell_command"),
   responseFrom: decodeResponse(
@@ -1939,7 +2194,10 @@ export const ShellCommand = {
   ),
 };
 
-// `content` is parsed JSON for JSON responses, otherwise text.
+/**
+ * Schema for a REST command's response. `content` is parsed JSON for JSON
+ * responses, otherwise text.
+ */
 export const RestCommandResponse = Schema.Struct({
   status: Schema.Int,
   content: Schema.Json,
@@ -1949,8 +2207,10 @@ export const RestCommandResponse = Schema.Struct({
   ),
 });
 
+/** A REST command's response. */
 export type RestCommandResponse = typeof RestCommandResponse.Type;
 
+/** Builds `rest_command` actions. */
 export const RestCommand = {
   ...configuredCommand("rest_command"),
   responseFrom: decodeResponse(
@@ -1959,9 +2219,13 @@ export const RestCommand = {
   ),
 };
 
-// A script's response is whatever it puts in `output`.
+/**
+ * Builds `python_script` actions. A script's response is whatever it puts in
+ * `output`.
+ */
 export const PythonScript = configuredCommand("python_script");
 
+/** Builds `cloud` actions. */
 export const Cloud = {
   // Turns remote access through Home Assistant Cloud on or off.
   remoteConnect: () => onDomain("cloud.remote_connect"),
@@ -1972,14 +2236,17 @@ const ffmpegAction =
   (action: string) => (entityIds?: ReadonlyArray<EntityId<"binary_sensor">>) =>
     onDomain(`ffmpeg.${action}`, { entity_id: entityIds });
 
-// Controls FFmpeg sensors, such as noise and motion sensors. Without entity
-// IDs, every one.
+/**
+ * Builds `ffmpeg` actions, which control FFmpeg sensors such as noise and
+ * motion sensors. Without entity IDs, they apply to every one.
+ */
 export const Ffmpeg = {
   start: ffmpegAction("start"),
   stop: ffmpegAction("stop"),
   restart: ffmpegAction("restart"),
 };
 
+/** Builds `google_assistant` actions. */
 export const GoogleAssistant = {
   // Asks Google to sync its devices, for `agentUserId` or the caller.
   requestSync: (options?: { readonly agentUserId?: string }) =>
@@ -1990,6 +2257,7 @@ export const GoogleAssistant = {
   reload: () => onDomain("google_assistant.reload"),
 };
 
+/** Builds `lovelace` actions. */
 export const Lovelace = {
   // Reloads dashboard resources from YAML.
   reloadResources: () => onDomain("lovelace.reload_resources"),

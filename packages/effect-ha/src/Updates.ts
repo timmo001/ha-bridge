@@ -1,7 +1,10 @@
 import { Effect, Schema } from "effect";
 import { type SupervisorOptions, supervisorRequest } from "./Rest.js";
 
-// What an update entity can do, from its `supported_features` bit flags.
+/**
+ * Schema for what an update entity can do, from its `supported_features` bit
+ * flags.
+ */
 export const UpdateFeature = Schema.Literals([
   "install",
   "specific_version",
@@ -10,6 +13,7 @@ export const UpdateFeature = Schema.Literals([
   "release_notes",
 ]);
 
+/** Something an update entity can do. */
 export type UpdateFeature = typeof UpdateFeature.Type;
 
 const featureFlags: ReadonlyArray<readonly [UpdateFeature, number]> = [
@@ -20,6 +24,7 @@ const featureFlags: ReadonlyArray<readonly [UpdateFeature, number]> = [
   ["release_notes", 16],
 ];
 
+/** Decodes an update entity's `supported_features` bit flags. */
 export const updateFeatures = (
   supported: number,
 ): ReadonlyArray<UpdateFeature> =>
@@ -27,10 +32,11 @@ export const updateFeatures = (
     (supported & flag) === flag ? [feature] : [],
   );
 
-// Has the Supervisor check for new versions of Core, the OS, itself and its
-// plugins, and reload the app store, as Settings > Updates > Check for
-// updates does through its update entities. Needs an admin token, or an app
-// with the Supervisor's manager role.
+/**
+ * Has the Supervisor check for new versions of Core, the OS, itself and its
+ * plugins, and reload the app store, as Settings > Updates > Check for updates
+ * does. Needs an admin token, or an app with the Supervisor's manager role.
+ */
 export const refreshSupervisorUpdates = Effect.fn(
   "HomeAssistant.refreshSupervisorUpdates",
 )(function* (options: SupervisorOptions) {

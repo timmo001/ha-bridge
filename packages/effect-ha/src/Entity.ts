@@ -6,8 +6,11 @@ const EntityContext = Schema.Struct({
   user_id: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
 
-// Everything past `state` is optional: a frame that fails to decode is dropped
-// whole, and `get_states` decodes every state as one array.
+/**
+ * Schema for an entity's state. Everything past `state` is optional: a frame
+ * that fails to decode is dropped whole, and `get_states` decodes every state
+ * as one array.
+ */
 export const EntityState = Schema.Struct({
   entity_id: Schema.String,
   state: Schema.String,
@@ -18,6 +21,7 @@ export const EntityState = Schema.Struct({
   context: Schema.optionalKey(EntityContext),
 });
 
+/** An entity's state. */
 export type EntityState = typeof EntityState.Type;
 
 const attribute =
@@ -27,13 +31,17 @@ const attribute =
       Schema.decodeUnknownOption(schema)(state.attributes?.[name]),
     );
 
+/** Reads a state attribute as a string, if it is one. */
 export const stringAttribute = attribute(Schema.String);
 
+/** Reads a state attribute as a finite number, if it is one. */
 export const numberAttribute = attribute(Schema.Finite);
 
+/** The entity's `friendly_name` attribute, or an empty string. */
 export const friendlyName = (state: EntityState): string =>
   stringAttribute(state, "friendly_name") ?? "";
 
+/** The entity's state followed by its unit of measurement, if any. */
 export const stateWithUnit = (state: EntityState): string => {
   const unit = stringAttribute(state, "unit_of_measurement");
 

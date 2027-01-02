@@ -1,6 +1,9 @@
 import { Config, Effect, Option, Path } from "effect";
 
-// Resolution order: --socket, then HA_BRIDGE_SOCK, then the per-user default.
+/**
+ * Finds the bridge's socket: the given flag, then `HA_BRIDGE_SOCK`, then the
+ * per-user default.
+ */
 export const resolveSocketPath = Effect.fn("resolveSocketPath")(function* (
   flag: Option.Option<string>,
 ) {

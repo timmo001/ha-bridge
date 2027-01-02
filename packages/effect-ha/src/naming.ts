@@ -8,8 +8,11 @@ const stripSuffixes = [" ", ": ", " - "];
 
 const OptionalString = Schema.optionalKey(Schema.NullOr(Schema.String));
 
-// `config/entity_registry/list_for_display` uses compact keys: `ei` entity ID,
-// `di` device ID, `ai` area ID and `en` name. Disabled entities are left out.
+/**
+ * Schema for `config/entity_registry/list_for_display`, which uses compact
+ * keys: `ei` entity ID, `di` device ID, `ai` area ID and `en` name. Disabled
+ * entities are left out.
+ */
 export const EntityRegistryDisplay = Schema.Struct({
   entities: Schema.Array(
     Schema.Struct({
@@ -21,8 +24,10 @@ export const EntityRegistryDisplay = Schema.Struct({
   ),
 });
 
-// Child devices (Home Assistant 2026.9+) come back stripped, with
-// `parent_device_id` set.
+/**
+ * Schema for the device registry list. Child devices (Home Assistant 2026.9+)
+ * come back stripped, with `parent_device_id` set.
+ */
 export const DeviceRegistry = Schema.Array(
   Schema.Struct({
     id: Schema.String,
@@ -36,6 +41,7 @@ export const DeviceRegistry = Schema.Array(
   }),
 );
 
+/** The device's user-set name, else its own, else an empty string. */
 export const deviceName = (device: {
   readonly name?: string | null;
   readonly name_by_user?: string | null;
@@ -46,6 +52,7 @@ const readonlyMap = <Key, Value>(
   entries: ReadonlyArray<readonly [Key, Value]>,
 ): ReadonlyMap<Key, Value> => new Map(entries);
 
+/** Builds a namer from the entity and device registries. */
 export const entityNamerFrom = (
   display: typeof EntityRegistryDisplay.Type,
   devices: typeof DeviceRegistry.Type,
@@ -78,6 +85,7 @@ export const entityNamerFrom = (
     ),
   }) as const;
 
+/** The registry lookups used to name entities. */
 export type EntityNamer = ReturnType<typeof entityNamerFrom>;
 
 const capitalizeFirst = (value: string): string => {
@@ -92,6 +100,11 @@ const capitalizeFirst = (value: string): string => {
   return upper + characters.slice(1).join("");
 };
 
+/**
+ * Removes a device or area name from the start of an entity name, as
+ * dashboards do. Returns an empty string when there is nothing to remove or
+ * nothing would be left.
+ */
 export const stripPrefixFromEntityName = (
   entityName: string,
   prefix: string,
@@ -124,17 +137,24 @@ export const stripPrefixFromEntityName = (
   return "";
 };
 
-// `entity` is undefined when the entity is named after its device.
+/**
+ * Schema for an entity's name parts. `entity` is undefined when the entity is
+ * named after its device.
+ */
 export const EntityNameParts = Schema.Struct({
   entity: Schema.UndefinedOr(Schema.String),
   device: Schema.UndefinedOr(Schema.String),
   parentDevice: Schema.UndefinedOr(Schema.String),
 });
 
+/** An entity's name parts. */
 export type EntityNameParts = typeof EntityNameParts.Type;
 
-// Every name part, including ones a dashboard leaves out. Undefined when the
-// entity is not in the registry. `displayName` decides which parts to show.
+/**
+ * Gets every name part, including ones a dashboard leaves out. Undefined when
+ * the entity is not in the registry. `displayName` decides which parts to
+ * show.
+ */
 export const entityNameParts = (
   namer: EntityNamer | undefined,
   entityId: string,
@@ -205,7 +225,7 @@ const shownParts = (
   ];
 };
 
-// The name Home Assistant dashboards show by default.
+/** The name Home Assistant dashboards show by default. */
 export const displayName = (
   namer: EntityNamer | undefined,
   entityId: string,

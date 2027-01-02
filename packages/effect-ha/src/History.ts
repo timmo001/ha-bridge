@@ -18,7 +18,7 @@ const decodeHistory = Schema.decodeUnknownEffect(
   Schema.Record(Schema.String, Schema.Array(CompressedState)),
 );
 
-// A state an entity had, with ISO times.
+/** Schema for a state an entity had, with ISO times. */
 export const HistoryState = Schema.Struct({
   state: Schema.String,
   // Left out unless they were asked for.
@@ -27,22 +27,28 @@ export const HistoryState = Schema.Struct({
   last_updated: Schema.String,
 });
 
+/** A state an entity had. */
 export type HistoryState = typeof HistoryState.Type;
 
-// Each entity's states, oldest first, keyed by entity ID.
+/** Schema for each entity's states, oldest first, keyed by entity ID. */
 export const History = Schema.Record(Schema.String, Schema.Array(HistoryState));
 
+/** Each entity's states, keyed by entity ID. */
 export type History = typeof History.Type;
 
-// A state as Home Assistant recorded it: null from when the entity was removed.
+/**
+ * Schema for a state as Home Assistant recorded it, null from when the entity
+ * was removed.
+ */
 export const RecordedState = Schema.Struct({
   ...HistoryState.fields,
   state: Schema.NullOr(Schema.String),
 });
 
+/** A state as Home Assistant recorded it. */
 export type RecordedState = typeof RecordedState.Type;
 
-// Reads a `history/history_during_period` result.
+/** Reads a `history/history_during_period` result. */
 export const historyFrom = (result: Schema.Json | null) =>
   decodeHistory(result).pipe(
     Effect.map((history): Record<string, ReadonlyArray<RecordedState>> =>
@@ -91,12 +97,13 @@ const WireLogbookEntry = Schema.Struct({
   ...LogbookFields,
 });
 
-// A logbook entry, with `when` as an ISO time.
+/** Schema for a logbook entry, with `when` as an ISO time. */
 export const LogbookEntry = Schema.Struct({
   when: Schema.String,
   ...LogbookFields,
 });
 
+/** A logbook entry. */
 export type LogbookEntry = typeof LogbookEntry.Type;
 
 const toLogbookEntry = (entry: typeof WireLogbookEntry.Type): LogbookEntry => ({
@@ -122,16 +129,18 @@ const decodeLogbookEvent = Schema.decodeUnknownEffect(
 const logbookError = (error: Schema.SchemaError) =>
   new HomeAssistantError({ message: `decode logbook: ${error.message}` });
 
-// Reads a `logbook/get_events` result.
+/** Reads a `logbook/get_events` result. */
 export const logbookFrom = (result: Schema.Json | null) =>
   decodeLogbook(result).pipe(
     Effect.map((entries) => entries.map(toLogbookEntry)),
     Effect.mapError(logbookError),
   );
 
-// Reads a `logbook/event_stream` event: its entries, whether they are past
-// entries, and where a historical chunk starts. A query longer than a day
-// is split, and the newest day is sent before the older remainder.
+/**
+ * Reads a `logbook/event_stream` event: its entries, whether they are past
+ * entries, and where a historical chunk starts. A query longer than a day is
+ * split, and the newest day is sent before the older remainder.
+ */
 export const logbookEventFrom = (event: Schema.Json) =>
   decodeLogbookEvent(event).pipe(
     Effect.map(({ events, start_time, partial }) => ({

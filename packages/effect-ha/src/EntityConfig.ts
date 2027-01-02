@@ -8,15 +8,19 @@ import {
   type RestOptions,
 } from "./Rest.js";
 
-// Domains whose items Home Assistant's editor reads and writes:
-// automations.yaml and scripts.yaml.
+/**
+ * Schema for the domains whose items Home Assistant's editor reads and writes,
+ * in `automations.yaml` and `scripts.yaml`.
+ */
 export const ConfigDomain = Schema.Literals(["automation", "script"]);
 
+/** A domain whose items Home Assistant's editor can change. */
 export type ConfigDomain = typeof ConfigDomain.Type;
 
-// One automation's or script's config, as its YAML holds it.
+/** Schema for one automation's or script's config, as its YAML holds it. */
 export const ConfigItem = Schema.Record(Schema.String, Schema.Json);
 
+/** One automation's or script's config. */
 export type ConfigItem = typeof ConfigItem.Type;
 
 const decodeConfigItem = Schema.decodeUnknownEffect(
@@ -28,9 +32,11 @@ const decodeConfigItem = Schema.decodeUnknownEffect(
 const configPath = (domain: ConfigDomain, id: string) =>
   `config/${domain}/config/${encodeURIComponent(id)}`;
 
-// The item from automations.yaml or scripts.yaml, or none when it isn't
-// there, such as one defined in configuration.yaml or a package. Needs an
-// admin token.
+/**
+ * Reads an item from `automations.yaml` or `scripts.yaml`, or none when it
+ * isn't there, such as one defined in `configuration.yaml` or a package. Needs
+ * an admin token.
+ */
 export const editorConfig = Effect.fn("HomeAssistant.editorConfig")(function* (
   options: RestOptions,
   domain: ConfigDomain,
@@ -61,8 +67,10 @@ export const editorConfig = Effect.fn("HomeAssistant.editorConfig")(function* (
   );
 });
 
-// Writes the item, replacing all of it, or adds it when the key is new.
-// Home Assistant validates it first, then reloads it. Needs an admin token.
+/**
+ * Writes an item, replacing all of it, or adds it when the key is new. Home
+ * Assistant validates it first, then reloads it. Needs an admin token.
+ */
 export const saveEditorConfig = Effect.fn("HomeAssistant.saveEditorConfig")(
   function* (
     options: RestOptions,
@@ -76,7 +84,7 @@ export const saveEditorConfig = Effect.fn("HomeAssistant.saveEditorConfig")(
   },
 );
 
-// Removes the item and its entity. Needs an admin token.
+/** Removes an item and its entity. Needs an admin token. */
 export const deleteEditorConfig = Effect.fn("HomeAssistant.deleteEditorConfig")(
   function* (options: RestOptions, domain: ConfigDomain, id: string) {
     yield* restRequest(options, "DELETE", configPath(domain, id));

@@ -19,6 +19,9 @@
     "directory": "packages/client"
   },
   "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
   "main": "./dist/index.js",
   "types": "./src/index.ts",
   "exports": {
@@ -49,7 +52,7 @@
     "@timmo001/effect-ha": "1.13.0"
   },
   "peerDependencies": {
-    "effect": "^4.1.2"
+    "effect": "^4.2.3"
   },
   "devDependencies": {
     "effect": "4.2.3"

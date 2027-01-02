@@ -3,14 +3,16 @@ import { HttpClient, HttpClientRequest } from "effect/http";
 import type { EntityId } from "./Action.js";
 import { HomeAssistantError } from "./HomeAssistantError.js";
 
+/** Schema for a camera image and its content type. */
 export const CameraSnapshot = Schema.Struct({
   contentType: Schema.String,
   data: Schema.Uint8Array,
 });
 
+/** A camera image and its content type. */
 export type CameraSnapshot = typeof CameraSnapshot.Type;
 
-// The camera's current image, from Home Assistant's REST camera proxy.
+/** Gets the camera's current image from Home Assistant's REST camera proxy. */
 export const cameraSnapshot = Effect.fn("HomeAssistant.cameraSnapshot")(
   function* (
     options: { readonly url: string; readonly token: Redacted.Redacted },

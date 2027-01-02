@@ -4,9 +4,11 @@ import { History, LogbookEntry, Target } from "@timmo001/effect-ha";
 // How many of the newest items to keep; 1000 when left out.
 const limit = Schema.optional(Schema.Int.check(Schema.isGreaterThan(0)));
 
-// Each entity's states between two ISO times; up to now when `end_time` is
-// left out. The target and `domain` work as in `TargetRequest`, and the limit
-// is for each entity.
+/**
+ * Schema for each entity's states between two ISO times, up to now when
+ * `end_time` is left out. The target and `domain` work as in `TargetRequest`,
+ * and the limit is for each entity.
+ */
 export const HistoryRequest = Schema.Struct({
   target: Target,
   domain: Schema.optional(Schema.String),
@@ -20,8 +22,10 @@ export const HistoryRequest = Schema.Struct({
   limit,
 });
 
+/** A request for entities' states between two times. */
 export type HistoryRequest = typeof HistoryRequest.Type;
 
+/** Schema for each entity's states, noting any cut at the limit. */
 export const HistoryResult = Schema.Struct({
   // Set when older states were left out at the limit. `complete_from` has the
   // time of the first state kept, for each entity that was cut.
@@ -34,6 +38,7 @@ export const HistoryResult = Schema.Struct({
   states: History,
 });
 
+/** Each entity's states, noting any cut at the limit. */
 export type HistoryResult = typeof HistoryResult.Type;
 
 // Logbook entries for the target's entities and devices, or every entry
@@ -43,8 +48,10 @@ const logbookFields = {
   domain: Schema.optional(Schema.String),
 };
 
-// Logbook entries between two ISO times; up to now when `end_time` is left
-// out.
+/**
+ * Schema for logbook entries between two ISO times, up to now when `end_time`
+ * is left out. Without a target, every entry is read.
+ */
 export const LogbookRequest = Schema.Struct({
   ...logbookFields,
   start_time: Schema.String,
@@ -52,8 +59,10 @@ export const LogbookRequest = Schema.Struct({
   limit,
 });
 
+/** A request for logbook entries between two times. */
 export type LogbookRequest = typeof LogbookRequest.Type;
 
+/** Schema for logbook entries, noting any cut at the limit. */
 export const LogbookResult = Schema.Struct({
   // Set when older entries were left out at the limit, with the time of the
   // first entry kept.
@@ -64,9 +73,11 @@ export const LogbookResult = Schema.Struct({
   entries: Schema.Array(LogbookEntry),
 });
 
+/** Logbook entries, noting any cut at the limit. */
 export type LogbookResult = typeof LogbookResult.Type;
 
-// New logbook entries as they happen.
+/** Schema for watching new logbook entries as they happen. */
 export const WatchLogbookRequest = Schema.Struct(logbookFields);
 
+/** A request to watch new logbook entries. */
 export type WatchLogbookRequest = typeof WatchLogbookRequest.Type;

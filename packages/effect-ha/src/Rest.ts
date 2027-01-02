@@ -6,22 +6,27 @@ import {
 } from "effect/http";
 import { HomeAssistantError } from "./HomeAssistantError.js";
 
+/** Schema for where Home Assistant's REST API is and the token to use. */
 export const RestOptions = Schema.Struct({
   url: Schema.String,
   token: Schema.Redacted(Schema.String),
 });
 
+/** Where Home Assistant's REST API is and the token to use. */
 export type RestOptions = typeof RestOptions.Type;
 
-// Where Supervisor requests go: through Core's proxy at /api/hassio/ with a
-// Home Assistant token, or with `direct`, straight to the Supervisor API at
-// `url` (http://supervisor) with a Home Assistant app's token. Core's proxy
-// refuses apps, so they need the direct route.
+/**
+ * Schema for where Supervisor requests go: through Core's proxy at
+ * `/api/hassio/` with a Home Assistant token, or with `direct`, straight to
+ * the Supervisor API at `url` (`http://supervisor`) with a Home Assistant
+ * app's token. Core's proxy refuses apps, so they need the direct route.
+ */
 export const SupervisorOptions = Schema.Struct({
   ...RestOptions.fields,
   direct: Schema.optional(Schema.Boolean),
 });
 
+/** Where Supervisor requests go and the token to use. */
 export type SupervisorOptions = typeof SupervisorOptions.Type;
 
 const decodeMessage = Schema.decodeUnknownEffect(
@@ -59,7 +64,10 @@ const send = Effect.fnUntraced(function* (
     );
 });
 
-// A request to Home Assistant's REST API at /api/<path>, whatever its status.
+/**
+ * Sends a request to Home Assistant's REST API at `/api/<path>` and returns
+ * the response whatever its status.
+ */
 export const restResponse = (
   options: RestOptions,
   method: "GET" | "POST" | "DELETE",
@@ -67,8 +75,10 @@ export const restResponse = (
   request: HttpClientRequest.Options.NoUrl = {},
 ) => send(options.token, method, restUrl(options, path), path, request);
 
-// Fails with what Home Assistant or the Supervisor said when the response
-// isn't OK.
+/**
+ * Fails with what Home Assistant or the Supervisor said when the response has
+ * an error status.
+ */
 export const requireOk = Effect.fnUntraced(function* (
   path: string,
   response: HttpClientResponse.HttpClientResponse,
@@ -93,7 +103,10 @@ export const requireOk = Effect.fnUntraced(function* (
   return response;
 });
 
-// A request that fails unless Home Assistant answers OK.
+/**
+ * Sends a REST API request that fails if Home Assistant answers with an error
+ * status.
+ */
 export const restRequest = (
   options: RestOptions,
   method: "GET" | "POST" | "DELETE",
@@ -104,8 +117,10 @@ export const restRequest = (
     requireOk(path, response),
   );
 
-// A request to the Supervisor API, such as a GET from host/logs, that fails
-// unless the Supervisor answers OK.
+/**
+ * Sends a request to the Supervisor API, such as a GET from `host/logs`, that
+ * fails if the Supervisor answers with an error status.
+ */
 export const supervisorRequest = (
   options: SupervisorOptions,
   path: string,

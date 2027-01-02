@@ -51,8 +51,10 @@ const decodeMessage = Schema.decodeUnknownEffect(
   ),
 );
 
-// Logbook entries between ISO times, for some entities and devices, or all
-// of them when both are left out.
+/**
+ * Schema for logbook entries between ISO times, for some entities and devices,
+ * or all of them when both are left out.
+ */
 export const LogbookQuery = Schema.Struct({
   start_time: Schema.String,
   end_time: Schema.optional(Schema.String),
@@ -60,11 +62,15 @@ export const LogbookQuery = Schema.Struct({
   device_ids: Schema.optional(Schema.Array(Schema.String)),
 });
 
+/** A query for logbook entries between two times. */
 export type LogbookQuery = typeof LogbookQuery.Type;
 
 const OptionalJson = Schema.optional(Schema.Json);
 
-// Supported requests; `request` adds the message id.
+/**
+ * Schema for the supported WebSocket requests. The session adds the message
+ * ID.
+ */
 export const HomeAssistantCommand = Schema.Union([
   Schema.Struct({
     type: Schema.Literals([
@@ -238,9 +244,10 @@ export const HomeAssistantCommand = Schema.Union([
   }),
 ]);
 
+/** A supported WebSocket request, without its message ID. */
 export type HomeAssistantCommand = typeof HomeAssistantCommand.Type;
 
-// Requests that stream events until they are unsubscribed.
+/** Schema for the requests that stream events until they are unsubscribed. */
 export const HomeAssistantSubscription = Schema.Union([
   // Every event when `event_type` is left out; needs an admin token for
   // most types.
@@ -276,6 +283,7 @@ export const HomeAssistantSubscription = Schema.Union([
   }),
 ]);
 
+/** A request that streams events until it is unsubscribed. */
 export type HomeAssistantSubscription = typeof HomeAssistantSubscription.Type;
 
 type OutgoingMessage =
@@ -284,11 +292,16 @@ type OutgoingMessage =
     })
   | { readonly type: "auth"; readonly access_token: string };
 
+/**
+ * Schema for an action's response and the ID of the context that caused its
+ * changes.
+ */
 export const ActionOutcome = Schema.Struct({
   response: Schema.NullOr(Schema.Json),
   contextId: Schema.UndefinedOr(Schema.String),
 });
 
+/** An action's response and context ID. */
 export type ActionOutcome = typeof ActionOutcome.Type;
 
 const decodeConfig = Schema.decodeUnknownEffect(HomeAssistantConfig);
@@ -312,8 +325,11 @@ const decodeActionResult = Schema.decodeUnknownEffect(
 const failWith = (context: string) => (error: { readonly message: string }) =>
   new HomeAssistantError({ message: `${context}: ${error.message}` });
 
-// Keeps the URL's path, so http://supervisor/core, the Supervisor's proxy
-// for apps, connects to ws://supervisor/core/api/websocket.
+/**
+ * Builds the WebSocket API URL. Keeps the URL's path, so
+ * `http://supervisor/core`, the Supervisor's proxy for apps, connects to
+ * `ws://supervisor/core/api/websocket`.
+ */
 export const websocketUrl = (url: string) => {
   const parsed = new URL(url);
 
@@ -326,6 +342,10 @@ export const websocketUrl = (url: string) => {
 const fail = (context: string) => (cause: unknown) =>
   new HomeAssistantError({ message: `${context}: ${String(cause)}` });
 
+/**
+ * Opens an authenticated WebSocket connection to Home Assistant, for the
+ * lifetime of the scope.
+ */
 export const connect = Effect.fn("HomeAssistant.connect")(function* (options: {
   readonly url: string;
   readonly token: Redacted.Redacted;

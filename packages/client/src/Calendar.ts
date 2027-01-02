@@ -2,7 +2,10 @@ import { Effect } from "effect";
 import { Calendar, type Target } from "@timmo001/effect-ha";
 import { BridgeClient } from "./BridgeClient.js";
 
-// Events that overlap the range, keyed by calendar entity ID, via the bridge.
+/**
+ * Gets the events that overlap the range through the bridge, keyed by calendar
+ * entity ID.
+ */
 export const getCalendarEvents = Effect.fn("getCalendarEvents")(function* (
   target: Target,
   range: { readonly start: Date; readonly end: Date },

@@ -104,6 +104,11 @@ const bridgeProtocol = Layer.effect(
   }),
 );
 
+/**
+ * Service for calling the bridge's RPCs over its socket. Calls fail when the
+ * bridge is unreachable or stops, instead of waiting for it to come back, so
+ * watchers exit and their supervisor can restart them.
+ */
 export class BridgeClient extends Context.Service<
   BridgeClient,
   RpcClient.FromGroup<typeof BridgeRpcs, RpcClientError>

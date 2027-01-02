@@ -85,6 +85,10 @@ const LogFailure = Schema.Union([HomeAssistantError, LogUnavailable]);
 
 const ConfigFailure = Schema.Union([HomeAssistantError, ConfigUnavailable]);
 
+/**
+ * The RPCs the bridge serves over its socket, for reading, watching and
+ * changing Home Assistant.
+ */
 export class BridgeRpcs extends RpcGroup.make(
   // Every entity the target refers to, as Home Assistant expands it.
   Rpc.make("GetEntities", {

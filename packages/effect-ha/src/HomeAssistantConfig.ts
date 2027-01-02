@@ -1,6 +1,9 @@
 import { Schema } from "effect";
 
-// The parts of Home Assistant's `get_config` result most clients need.
+/**
+ * Schema for the parts of Home Assistant's `get_config` result most clients
+ * need.
+ */
 export const HomeAssistantConfig = Schema.Struct({
   location_name: Schema.String,
   time_zone: Schema.String,
@@ -11,4 +14,5 @@ export const HomeAssistantConfig = Schema.Struct({
   unit_system: Schema.Record(Schema.String, Schema.String),
 });
 
+/** The parts of Home Assistant's config most clients need. */
 export type HomeAssistantConfig = typeof HomeAssistantConfig.Type;

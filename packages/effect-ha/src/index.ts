@@ -1,3 +1,11 @@
+/**
+ * Effect services, schemas and typed actions for Home Assistant: a WebSocket
+ * session, REST and Supervisor requests, registry and history schemas, and
+ * builders for actions such as `light.turn_on`.
+ *
+ * @module
+ */
+
 export * from "./Action.js";
 
 export * from "./Automation.js";

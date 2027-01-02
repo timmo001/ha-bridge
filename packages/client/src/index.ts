@@ -1,3 +1,10 @@
+/**
+ * Effect client and protocol for the ha-bridge socket, which relays Home
+ * Assistant to local programs.
+ *
+ * @module
+ */
+
 export * from "./BridgeClient.js";
 
 export * from "./Calendar.js";

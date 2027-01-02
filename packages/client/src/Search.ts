@@ -1,10 +1,13 @@
 import { Schema } from "effect";
 import { Target } from "@timmo001/effect-ha";
 
+/** Schema for the kind of item a search matches. */
 export const SearchKind = Schema.Literals(["entity", "device", "area"]);
 
+/** The kind of item a search matches. */
 export type SearchKind = typeof SearchKind.Type;
 
+/** Schema for a fuzzy search over entities, devices and areas. */
 export const SearchRequest = Schema.Struct({
   // Whitespace-separated terms; every term must match some field. Without
   // one, every item the target and filters allow is listed by name.
@@ -26,8 +29,10 @@ export const SearchRequest = Schema.Struct({
   offset: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
 });
 
+/** A fuzzy search over entities, devices and areas. */
 export type SearchRequest = typeof SearchRequest.Type;
 
+/** Schema for one search result. */
 export const SearchMatch = Schema.Struct({
   kind: SearchKind,
   // Entity ID, device ID or area ID.
@@ -47,8 +52,10 @@ export const SearchMatch = Schema.Struct({
   floor: Schema.optional(Schema.String),
 });
 
+/** One search result. */
 export type SearchMatch = typeof SearchMatch.Type;
 
+/** Schema for a page of search results. */
 export const SearchResults = Schema.Struct({
   results: Schema.Array(SearchMatch),
   // Matches before the offset and limit were applied.
@@ -58,9 +65,10 @@ export const SearchResults = Schema.Struct({
   unavailable: Schema.Array(Schema.String),
 });
 
+/** A page of search results. */
 export type SearchResults = typeof SearchResults.Type;
 
-// A search with no query, target or filter, which would list everything.
+/** A search with no query, target or filter, which would list everything. */
 export class SearchEmpty extends Schema.TaggedError<SearchEmpty>()(
   "SearchEmpty",
   {},

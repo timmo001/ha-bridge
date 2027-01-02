@@ -10,9 +10,11 @@ import {
 
 export { SupervisorOptions } from "./Rest.js";
 
-// Parts of Home Assistant whose logs the Supervisor serves from the host
-// journal: Core, the Supervisor, the host's own services and the
-// Supervisor's plugins.
+/**
+ * Schema for the parts of Home Assistant whose logs the Supervisor serves from
+ * the host journal: Core, the Supervisor, the host's own services and the
+ * Supervisor's plugins.
+ */
 export const LogArea = Schema.Literals([
   "core",
   "supervisor",
@@ -24,28 +26,37 @@ export const LogArea = Schema.Literals([
   "observer",
 ]);
 
+/** A part of Home Assistant with a log of its own. */
 export type LogArea = typeof LogArea.Type;
 
-// A log: an area's, or an app's by its slug, such as core_mosquitto.
+/**
+ * Schema for a log: an area's, or an app's by its slug, such as
+ * `core_mosquitto`.
+ */
 export const LogSource = Schema.Union([
   LogArea,
   Schema.Struct({ app: Schema.String }),
 ]);
 
+/** A log, of an area or of an app. */
 export type LogSource = typeof LogSource.Type;
 
 const isLogArea = Schema.is(LogArea);
 
+/** The log's name: its area, or the app's slug. */
 export const logSourceName = (source: LogSource) =>
   isLogArea(source) ? source : source.app;
 
-// The journal cursor that `followSupervisorLog` resumes from, and how many
-// entries after it were read.
+/**
+ * Schema for the journal cursor that `followSupervisorLog` resumes from, and
+ * how many entries after it were read.
+ */
 export const LogPosition = Schema.Struct({
   cursor: Schema.String,
   read: Schema.Int,
 });
 
+/** Where to carry on reading a log from. */
 export type LogPosition = typeof LogPosition.Type;
 
 // The Supervisor's limit, which `follow` asks for so it never stops.
@@ -110,11 +121,13 @@ const journalParams = (request: {
   return params;
 };
 
-// A log's latest entries, oldest first, from the Supervisor. Needs an admin
-// token through Core's proxy, or an app allowed the Supervisor API directly.
-// `boot` is an offset: 0 for this boot, -1 for the one before, and so on.
-// `latest` reads only since the area last started; Core's proxy allows it
-// for Core alone.
+/**
+ * Gets a log's latest entries, oldest first, from the Supervisor. Needs an
+ * admin token through Core's proxy, or an app allowed the Supervisor API
+ * directly. `boot` is an offset: 0 for this boot, -1 for the one before, and
+ * so on. `latest` reads only since the area last started; Core's proxy allows
+ * it for Core alone.
+ */
 export const supervisorLog = Effect.fn("HomeAssistant.supervisorLog")(
   function* (
     options: SupervisorOptions,
@@ -136,9 +149,11 @@ export const supervisorLog = Effect.fn("HomeAssistant.supervisorLog")(
   },
 );
 
-// A log's latest `lines` entries, then every new one, until the connection
-// drops. With `from`, it carries on after the entries already read instead.
-// Each entry comes with where to carry on from after it.
+/**
+ * Streams a log's latest `lines` entries, then every new one, until the
+ * connection drops. With `from`, it carries on after the entries already read
+ * instead. Each entry comes with where to carry on from after it.
+ */
 export const followSupervisorLog = (
   options: SupervisorOptions,
   source: LogSource,
@@ -217,8 +232,10 @@ const responseText = (response: {
     ),
   );
 
-// The host's boots by offset, the current one at 0, with their boot IDs.
-// Needs an admin token, or an app with the Supervisor's manager role.
+/**
+ * Gets the host's boots by offset, the current one at 0, with their boot IDs.
+ * Needs an admin token, or an app with the Supervisor's manager role.
+ */
 export const supervisorLogBoots = Effect.fn("HomeAssistant.supervisorLogBoots")(
   function* (options: SupervisorOptions) {
     const response = yield* supervisorRequest(options, "host/logs/boots");
@@ -234,8 +251,10 @@ export const supervisorLogBoots = Effect.fn("HomeAssistant.supervisorLogBoots")(
   },
 );
 
-// What a Supervisor API endpoint, such as `addons`, answers, unwrapped from
-// its `data`.
+/**
+ * Gets what a Supervisor API endpoint, such as `addons`, answers, unwrapped
+ * from its `data`.
+ */
 export const supervisorApi = Effect.fn("HomeAssistant.supervisorApi")(
   function* (options: SupervisorOptions, endpoint: string) {
     const response = yield* supervisorRequest(options, endpoint);
@@ -253,8 +272,10 @@ export const supervisorApi = Effect.fn("HomeAssistant.supervisorApi")(
   },
 );
 
-// Core's log file, oldest first. Without a Supervisor this is the only way
-// to read Core's log over the REST API. Needs an admin token.
+/**
+ * Gets Core's log file, oldest first. Without a Supervisor this is the only
+ * way to read Core's log over the REST API. Needs an admin token.
+ */
 export const errorLog = Effect.fn("HomeAssistant.errorLog")(function* (
   options: RestOptions,
 ) {
@@ -263,8 +284,10 @@ export const errorLog = Effect.fn("HomeAssistant.errorLog")(function* (
   return yield* Stream.runCollect(linesOf(response));
 });
 
-// The user an access token belongs to, from `auth/current_user`. Reading
-// logs needs `is_admin`.
+/**
+ * Schema for the user an access token belongs to, from `auth/current_user`.
+ * Reading logs needs `is_admin`.
+ */
 export const CurrentUser = Schema.Struct({
   id: Schema.String,
   name: Schema.NullOr(Schema.String),
@@ -272,10 +295,13 @@ export const CurrentUser = Schema.Struct({
   is_admin: Schema.Boolean,
 });
 
+/** The user an access token belongs to. */
 export type CurrentUser = typeof CurrentUser.Type;
 
-// One of Core's logged errors or warnings, from `system_log/list`. Core keeps
-// the latest 50, merging repeats of the same error into one entry.
+/**
+ * Schema for one of Core's logged errors or warnings, from `system_log/list`.
+ * Core keeps the latest 50, merging repeats of the same error into one entry.
+ */
 export const SystemLogEntry = Schema.Struct({
   // The logger, such as homeassistant.components.mqtt.
   name: Schema.String,
@@ -292,4 +318,5 @@ export const SystemLogEntry = Schema.Struct({
   count: Schema.Finite,
 });
 
+/** One of Core's logged errors or warnings. */
 export type SystemLogEntry = typeof SystemLogEntry.Type;

@@ -1,18 +1,23 @@
 import { Schema } from "effect";
 import { Target, UpdateFeature } from "@timmo001/effect-ha";
 
-// Which updates to read: every update entity, or only those the target
-// refers to. Takes IDs or names, like every target.
+/**
+ * Schema for which updates to read: every update entity, or only those the
+ * target refers to. Takes IDs or names, like every target.
+ */
 export const UpdatesRequest = Schema.Struct({
   target: Schema.optional(Target),
   // Only those with a newer version waiting that isn't skipped.
   available: Schema.optional(Schema.Boolean),
 });
 
+/** Which updates to read. */
 export type UpdatesRequest = typeof UpdatesRequest.Type;
 
-// One update entity: Core, the OS, the Supervisor, an app, a device's
-// firmware or anything else an integration offers updates for.
+/**
+ * Schema for one update entity: Core, the OS, the Supervisor, an app, a
+ * device's firmware or anything else an integration offers updates for.
+ */
 export const UpdateStatus = Schema.Struct({
   entity_id: Schema.String,
   // The name Home Assistant dashboards show.
@@ -35,23 +40,31 @@ export const UpdateStatus = Schema.Struct({
   features: Schema.Array(UpdateFeature),
 });
 
+/** The state of one update entity. */
 export type UpdateStatus = typeof UpdateStatus.Type;
 
-// The target must match exactly one update entity.
+/**
+ * Schema for reading one update. The target must match exactly one update
+ * entity.
+ */
 export const UpdateRequest = Schema.Struct({ target: Target });
 
+/** A request for one update. */
 export type UpdateRequest = typeof UpdateRequest.Type;
 
-// A message Home Assistant shows above an update's release notes, such as
-// a warning not to unplug the device. Home Assistant 2026.12.
+/**
+ * Schema for a message Home Assistant shows above an update's release notes,
+ * such as a warning not to unplug the device. Added in Home Assistant 2026.12.
+ */
 export const ReleaseNotesMessage = Schema.Struct({
   severity: Schema.Literals(["info", "warning", "error"]),
   message: Schema.String,
 });
 
+/** A message shown above an update's release notes. */
 export type ReleaseNotesMessage = typeof ReleaseNotesMessage.Type;
 
-// One update in full.
+/** Schema for one update in full, with its integration and release notes. */
 export const UpdateDetails = Schema.Struct({
   ...UpdateStatus.fields,
   // The integration behind it, such as hassio or esphome, when the entity
@@ -63,18 +76,22 @@ export const UpdateDetails = Schema.Struct({
   release_notes_messages: Schema.Array(ReleaseNotesMessage),
 });
 
+/** One update in full. */
 export type UpdateDetails = typeof UpdateDetails.Type;
 
-// Checks every update entity for new versions, or only those the target
-// refers to. With a Supervisor and an admin token, the Supervisor checks
-// first and reloads its app store, as Settings > Updates does.
+/**
+ * Schema for checking every update entity for new versions, or only those the
+ * target refers to. With a Supervisor and an admin token, the Supervisor
+ * checks first and reloads its app store, as Settings > Updates does.
+ */
 export const CheckUpdatesRequest = Schema.Struct({
   target: Schema.optional(Target),
 });
 
+/** A request to check for new versions. */
 export type CheckUpdatesRequest = typeof CheckUpdatesRequest.Type;
 
-// How a check for updates went.
+/** Schema for how a check for updates went. */
 export const UpdatesCheck = Schema.Struct({
   // Whether the Supervisor checked first: skipped without a Supervisor or
   // an admin token.
@@ -83,4 +100,5 @@ export const UpdatesCheck = Schema.Struct({
   entities: Schema.Array(Schema.String),
 });
 
+/** How a check for updates went. */
 export type UpdatesCheck = typeof UpdatesCheck.Type;
