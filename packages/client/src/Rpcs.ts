@@ -30,6 +30,7 @@ import {
   CreateEntityConfigRequest,
   EntityConfig,
   EntityConfigRequest,
+  GetEntityConfigRequest,
   SavedEntityConfig,
   UpdateEntityConfigRequest,
   ValidateEntityConfigRequest,
@@ -239,7 +240,7 @@ export class BridgeRpcs extends RpcGroup.make(
   // An automation's or script's config, wherever it's defined. Needs an
   // admin token.
   Rpc.make("GetEntityConfig", {
-    payload: EntityConfigRequest,
+    payload: GetEntityConfigRequest,
     success: EntityConfig,
     error: ConfigFailure,
   }),

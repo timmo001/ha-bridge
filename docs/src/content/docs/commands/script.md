@@ -174,7 +174,7 @@ Alias: `ha-bridge script config g`
 
 ```text
 DESCRIPTION
-  Print the config a script was loaded from, as YAML. --json adds its ID and whether it can be changed here
+  Print the config a script was loaded from, as YAML. --json adds its ID
 
 USAGE
   ha-bridge script config get [flags] <script>
@@ -183,7 +183,8 @@ ARGUMENTS
   script string    The script's entity ID, with or without script.
 
 FLAGS
-  --json    Print as JSON
+  --json        Print as JSON
+  --editable    With --json, also say whether it can be changed here. Home Assistant parses all of scripts.yaml to answer
 
 INHERITED FLAGS
   --socket string    Path to the bridge socket (default: $HA_BRIDGE_SOCK, then $XDG_RUNTIME_DIR/ha-bridge/ha-bridge.sock)

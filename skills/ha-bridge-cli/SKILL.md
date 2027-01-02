@@ -115,7 +115,7 @@ Home Assistant renders templates on its main thread. While one runs, nothing els
 
 `ha-bridge automation config` and `ha-bridge script config` read and write them as Home Assistant's editors do, and need an admin token.
 
-- To find out why an automation ran when it did, start with `automation config get <automation>`. It prints the exact triggers, offsets, conditions and actions as YAML. `--json` adds its `id` and whether it's `editable`.
+- To find out why an automation ran when it did, start with `automation config get <automation>`. It prints the exact triggers, offsets, conditions and actions as YAML. `--json` adds its `id`. Add `--editable` only to learn whether it can be changed here: Home Assistant parses the whole YAML file to answer, and `update` and `delete` check anyway.
 - `create -f <file>` and `update <automation> -f <file>` take YAML or JSON, or `-f -` for stdin. Home Assistant validates the config and refuses mistakes, saying why. `update` replaces the whole config, so start from `config get` and keep its `id` and `alias`.
 - Before saving, run `validate -f <file>`. Saving only catches what Home Assistant's schema rejects; `validate` also lists the entities, actions, devices, areas, floors and labels the config names that don't exist. It exits 1 on any problem, and doesn't need an admin token.
 - Try triggers and conditions before saving: `trigger watch '<trigger>'` and `condition test '<condition>'`.

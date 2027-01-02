@@ -1834,13 +1834,30 @@ const entityConfigCommand = (domain: ConfigDomain) => {
     [
       Command.make(
         "get",
-        { entity: entityArgument, json: configJsonFlag },
+        {
+          entity: entityArgument,
+          json: configJsonFlag,
+          editable: Flag.Boolean("editable").pipe(
+            Flag.withDescription(
+              `With --json, also say whether it can be changed here. Home Assistant parses all of ${domain}s.yaml to answer`,
+            ),
+            Flag.withDefault(false),
+          ),
+        },
         (input) =>
           Effect.gen(function* () {
+            if (input.editable && !input.json) {
+              return yield* failWith("--editable needs --json");
+            }
+
             const client = yield* BridgeClient;
 
             const result = yield* client
-              .GetEntityConfig({ domain, entity_id: entityId(input.entity) })
+              .GetEntityConfig({
+                domain,
+                entity_id: entityId(input.entity),
+                editable: input.editable,
+              })
               .pipe(Effect.catchTags(configFailures(`read the ${domain}`)));
 
             yield* Console.log(
@@ -1852,7 +1869,7 @@ const entityConfigCommand = (domain: ConfigDomain) => {
       ).pipe(
         Command.withAlias("g"),
         Command.withDescription(
-          `Print the config ${noun} was loaded from, as YAML. --json adds its ID and whether it can be changed here`,
+          `Print the config ${noun} was loaded from, as YAML. --json adds its ID`,
         ),
       ),
       Command.make(

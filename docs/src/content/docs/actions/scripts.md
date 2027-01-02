@@ -53,6 +53,6 @@ ha-bridge script config create -f new-script.yaml
 ha-bridge script config delete morning_routine
 ```
 
-`config get` prints the script's config as YAML, or `{ "domain", "entity_id", "id", "editable", "config" }` with `--json`. `create`, `update` and `delete` change `scripts.yaml`, and only scripts in it can be changed. A new script's key comes from its `alias` unless you pass `--id`, such as `--id morning_routine`, and `create` prints it. `validate` checks the script's `sequence` and what it names without saving, as for automations.
+`config get` prints the script's config as YAML, or `{ "domain", "entity_id", "id", "config" }` with `--json`, plus `editable` with `--json --editable`. `create`, `update` and `delete` change `scripts.yaml`, and only scripts in it can be changed. A new script's key comes from its `alias` unless you pass `--id`, such as `--id morning_routine`, and `create` prints it. `validate` checks the script's `sequence` and what it names without saving, as for automations.
 
 See [`ha-bridge script`](/commands/script) for every argument and flag.

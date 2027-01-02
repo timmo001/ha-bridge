@@ -21,6 +21,7 @@ import {
   type CreateEntityConfigRequest,
   type EntityConfig,
   type EntityConfigRequest,
+  type GetEntityConfigRequest,
   type SavedEntityConfig,
   type UpdateEntityConfigRequest,
 } from "@timmo001/effect-ha-bridge";
@@ -32,7 +33,7 @@ type ConfigFailure = HomeAssistantError | ConfigUnavailable;
 
 export interface EntityConfigsService {
   readonly get: (
-    request: EntityConfigRequest,
+    request: GetEntityConfigRequest,
   ) => Effect.Effect<EntityConfig, ConfigFailure>;
   readonly create: (
     request: CreateEntityConfigRequest,
@@ -121,6 +122,8 @@ export class EntityConfigs extends Context.Service<
           );
       });
 
+      // Home Assistant reads and parses the whole YAML file for this request,
+      // which can freeze it when many follow each other.
       const isEditable = (domain: ConfigDomain, id: Option.Option<string>) =>
         Option.match(id, {
           onNone: () => Effect.succeed(false),
@@ -132,7 +135,7 @@ export class EntityConfigs extends Context.Service<
         });
 
       const get = Effect.fn("EntityConfigs.get")(function* (
-        request: EntityConfigRequest,
+        request: GetEntityConfigRequest,
       ) {
         yield* requireAdmin(`Reading ${request.entity_id}'s config`);
         yield* requireDomain(request);
@@ -154,13 +157,20 @@ export class EntityConfigs extends Context.Service<
 
         const id = yield* uniqueId(request.entity_id);
 
-        return {
+        const entityConfig = {
           domain: request.domain,
           entity_id: request.entity_id,
           id: Option.getOrNull(id),
-          editable: yield* isEditable(request.domain, id),
           config: loaded,
         };
+
+        // Missing from clients that need the answer to have it.
+        return request.editable === false
+          ? entityConfig
+          : {
+              ...entityConfig,
+              editable: yield* isEditable(request.domain, id),
+            };
       });
 
       // The key of an automation or script the editor can change.

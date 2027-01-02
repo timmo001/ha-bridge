@@ -63,7 +63,7 @@ actions:
 mode: single
 ```
 
-`--json` prints `{ "domain", "entity_id", "id", "editable", "config" }`. `editable` says whether the automation is in `automations.yaml`. Automations defined in `configuration.yaml` or a package can be read but not changed.
+`--json` prints `{ "domain", "entity_id", "id", "config" }`. Add `--editable` to also get `editable`, which says whether the automation is in `automations.yaml`. Home Assistant reads and parses that whole file to answer, so leave it out when you read many. Automations defined in `configuration.yaml` or a package can be read but not changed.
 
 `create`, `update` and `delete` change `automations.yaml`. `create` and `update` read the config from a YAML or JSON file with `--file` (`-f`), or from stdin with `-f -`. Home Assistant validates it first and refuses a config with mistakes, saying why. `update` replaces all of the automation's config, so start from `config get`:
 

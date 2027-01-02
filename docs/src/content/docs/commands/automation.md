@@ -174,7 +174,7 @@ Alias: `ha-bridge automation config g`
 
 ```text
 DESCRIPTION
-  Print the config an automation was loaded from, as YAML. --json adds its ID and whether it can be changed here
+  Print the config an automation was loaded from, as YAML. --json adds its ID
 
 USAGE
   ha-bridge automation config get [flags] <automation>
@@ -183,7 +183,8 @@ ARGUMENTS
   automation string    The automation's entity ID, with or without automation.
 
 FLAGS
-  --json    Print as JSON
+  --json        Print as JSON
+  --editable    With --json, also say whether it can be changed here. Home Assistant parses all of automations.yaml to answer
 
 INHERITED FLAGS
   --socket string    Path to the bridge socket (default: $HA_BRIDGE_SOCK, then $XDG_RUNTIME_DIR/ha-bridge/ha-bridge.sock)

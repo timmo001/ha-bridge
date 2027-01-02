@@ -36,6 +36,7 @@ import {
   EntityConfig,
   EntityConfigRequest,
   EntityUpdate,
+  GetEntityConfigRequest,
   HistoryRequest,
   HistoryResult,
   LogApp,
@@ -407,9 +408,10 @@ export const agentTools: ReadonlyArray<AgentTool> = [
   }),
   tool({
     name: "get_entity_config",
-    description: "Read an automation's or script's config by its entity ID.",
+    description:
+      "Read an automation's or script's config by its entity ID. Set editable only to learn whether update_entity_config can change it: Home Assistant parses its whole YAML file to answer, and updating checks anyway.",
     access: "read",
-    input: EntityConfigRequest,
+    input: GetEntityConfigRequest,
     output: EntityConfig,
     run: (input) => withBridge((bridge) => bridge.GetEntityConfig(input)),
   }),

@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 import { ConfigDomain, ConfigItem } from "@timmo001/effect-ha";
 
 // Why a config can't be read or written: the bridge's token doesn't belong
@@ -20,6 +20,20 @@ export const EntityConfigRequest = Schema.Struct({
 
 export type EntityConfigRequest = typeof EntityConfigRequest.Type;
 
+export const GetEntityConfigRequest = Schema.Struct({
+  ...EntityConfigRequest.fields,
+  // Whether to say if it's editable. Home Assistant reads and parses all of
+  // automations.yaml or scripts.yaml to answer that, so ask only when needed.
+  // This client sends false unless told otherwise. Clients from before this
+  // field send nothing and need `editable` in the answer, so the bridge
+  // takes a missing one as true.
+  editable: Schema.optionalKey(Schema.Boolean).pipe(
+    Schema.withConstructorDefault(Effect.succeed(false)),
+  ),
+});
+
+export type GetEntityConfigRequest = typeof GetEntityConfigRequest.Type;
+
 export const EntityConfig = Schema.Struct({
   domain: ConfigDomain,
   entity_id: Schema.String,
@@ -28,8 +42,8 @@ export const EntityConfig = Schema.Struct({
   id: Schema.NullOr(Schema.String),
   // Whether it's in automations.yaml or scripts.yaml, which the editor and
   // the update and delete RPCs can change. Others are defined in
-  // configuration.yaml or a package.
-  editable: Schema.Boolean,
+  // configuration.yaml or a package. Left out when the request's is false.
+  editable: Schema.optional(Schema.Boolean),
   // The config it was loaded from, as its YAML holds it.
   config: ConfigItem,
 });
