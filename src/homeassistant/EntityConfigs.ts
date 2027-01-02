@@ -31,21 +31,6 @@ import { configSlug } from "./entityConfig.js";
 
 type ConfigFailure = HomeAssistantError | ConfigUnavailable;
 
-export interface EntityConfigsService {
-  readonly get: (
-    request: GetEntityConfigRequest,
-  ) => Effect.Effect<EntityConfig, ConfigFailure>;
-  readonly create: (
-    request: CreateEntityConfigRequest,
-  ) => Effect.Effect<SavedEntityConfig, ConfigFailure>;
-  readonly update: (
-    request: UpdateEntityConfigRequest,
-  ) => Effect.Effect<SavedEntityConfig, ConfigFailure>;
-  readonly remove: (
-    request: EntityConfigRequest,
-  ) => Effect.Effect<SavedEntityConfig, ConfigFailure>;
-}
-
 const decodeLoadedConfig = Schema.decodeUnknownEffect(
   Schema.Struct({ config: ConfigItem }),
 );
@@ -63,13 +48,10 @@ const notFound = "Entity not found";
 // Reads and writes automations and scripts as Home Assistant's editor does:
 // any one's loaded config over the WebSocket, and automations.yaml and
 // scripts.yaml through the config REST API.
-export class EntityConfigs extends Context.Service<
-  EntityConfigs,
-  EntityConfigsService
->()("EntityConfigs") {
-  static readonly layer = Layer.effect(
-    EntityConfigs,
-    Effect.gen(function* () {
+export class EntityConfigs extends Context.Service<EntityConfigs>()(
+  "EntityConfigs",
+  {
+    make: Effect.gen(function* () {
       const homeAssistant = yield* HomeAssistant;
       const config = yield* (yield* BridgeConfig).load;
       const http = yield* HttpClient.HttpClient;
@@ -136,7 +118,7 @@ export class EntityConfigs extends Context.Service<
 
       const get = Effect.fn("EntityConfigs.get")(function* (
         request: GetEntityConfigRequest,
-      ) {
+      ): Effect.fn.Return<EntityConfig, ConfigFailure> {
         yield* requireAdmin(`Reading ${request.entity_id}'s config`);
         yield* requireDomain(request);
 
@@ -196,7 +178,7 @@ export class EntityConfigs extends Context.Service<
 
       const create = Effect.fn("EntityConfigs.create")(function* (
         request: CreateEntityConfigRequest,
-      ) {
+      ): Effect.fn.Return<SavedEntityConfig, ConfigFailure> {
         yield* requireAdmin(
           `Creating ${request.domain === "automation" ? "an automation" : "a script"}`,
         );
@@ -240,7 +222,7 @@ export class EntityConfigs extends Context.Service<
 
       const update = Effect.fn("EntityConfigs.update")(function* (
         request: UpdateEntityConfigRequest,
-      ) {
+      ): Effect.fn.Return<SavedEntityConfig, ConfigFailure> {
         const id = yield* editableId(
           request,
           `Changing ${request.entity_id}'s config`,
@@ -258,7 +240,7 @@ export class EntityConfigs extends Context.Service<
 
       const remove = Effect.fn("EntityConfigs.remove")(function* (
         request: EntityConfigRequest,
-      ) {
+      ): Effect.fn.Return<SavedEntityConfig, ConfigFailure> {
         const id = yield* editableId(request, `Deleting ${request.entity_id}`);
 
         yield* deleteEditorConfig(config, request.domain, id).pipe(withHttp);
@@ -266,7 +248,9 @@ export class EntityConfigs extends Context.Service<
         return { domain: request.domain, id };
       });
 
-      return EntityConfigs.of({ get, create, update, remove });
+      return { get, create, update, remove } as const;
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(EntityConfigs, EntityConfigs.make);
 }

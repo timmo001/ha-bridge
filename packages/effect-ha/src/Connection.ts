@@ -6,7 +6,6 @@ import {
   Redacted,
   Ref,
   Schema,
-  type Scope,
   Stream,
 } from "effect";
 import { Socket } from "effect/socket";
@@ -292,39 +291,6 @@ export const ActionOutcome = Schema.Struct({
 
 export type ActionOutcome = typeof ActionOutcome.Type;
 
-export interface HomeAssistantSession {
-  readonly request: (
-    command: HomeAssistantCommand,
-  ) => Effect.Effect<Schema.Json | null, HomeAssistantError>;
-  // Succeeds with the action's response when `return_response` is set, otherwise null.
-  readonly callAction: (
-    action: Action,
-  ) => Effect.Effect<Schema.Json | null, HomeAssistantError>;
-  // As callAction, with the ID of the context Home Assistant ran it in, which
-  // the states it changes carry.
-  readonly callActionInContext: (
-    action: Action,
-  ) => Effect.Effect<ActionOutcome, HomeAssistantError>;
-  readonly getConfig: Effect.Effect<HomeAssistantConfig, HomeAssistantError>;
-  // What the target refers to, expanded by Home Assistant. Names aren't
-  // resolved; every field must hold IDs.
-  readonly extractTarget: (
-    target: Target,
-    options?: ExtractTargetOptions,
-  ) => Effect.Effect<ExtractedTarget, HomeAssistantError>;
-  // Succeeds once Home Assistant accepts the subscription, with its events,
-  // which fail once the connection is lost. Closing the scope unsubscribes.
-  readonly subscribe: (
-    subscription: HomeAssistantSubscription,
-  ) => Effect.Effect<
-    Stream.Stream<Schema.Json, HomeAssistantError>,
-    HomeAssistantError,
-    Scope.Scope
-  >;
-  // Fails once the connection is lost; never succeeds.
-  readonly closed: Effect.Effect<never, HomeAssistantError>;
-}
-
 const decodeConfig = Schema.decodeUnknownEffect(HomeAssistantConfig);
 
 const decodeExtractedTarget = Schema.decodeUnknownEffect(ExtractedTarget);
@@ -529,7 +495,7 @@ export const connect = Effect.fn("HomeAssistant.connect")(function* (options: {
 
   const callActionInContext = Effect.fn("HomeAssistant.callAction")(function* (
     action: Action,
-  ) {
+  ): Effect.fn.Return<ActionOutcome, HomeAssistantError> {
     const separator = action.action.indexOf(".");
 
     const result = yield* request({
@@ -548,7 +514,7 @@ export const connect = Effect.fn("HomeAssistant.connect")(function* (options: {
     return {
       response: response ?? null,
       contextId: context?.id ?? undefined,
-    } satisfies ActionOutcome;
+    };
   });
 
   const callAction = (action: Action) =>
@@ -580,11 +546,31 @@ export const connect = Effect.fn("HomeAssistant.connect")(function* (options: {
 
   return {
     request,
+    /**
+     * Succeeds with the action's response when `return_response` is set,
+     * otherwise null.
+     */
     callAction,
+    /**
+     * As callAction, with the ID of the context Home Assistant ran it in,
+     * which the states it changes carry.
+     */
     callActionInContext,
     getConfig,
+    /**
+     * What the target refers to, expanded by Home Assistant. Names aren't
+     * resolved; every field must hold IDs.
+     */
     extractTarget,
+    /**
+     * Succeeds once Home Assistant accepts the subscription, with its events,
+     * which fail once the connection is lost. Closing the scope unsubscribes.
+     */
     subscribe,
+    /** Fails once the connection is lost; never succeeds. */
     closed,
-  } satisfies HomeAssistantSession;
+  } as const;
 });
+
+/** An authenticated WebSocket connection to Home Assistant. */
+export type HomeAssistantSession = Effect.Success<ReturnType<typeof connect>>;

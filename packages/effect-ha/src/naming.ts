@@ -36,55 +36,49 @@ export const DeviceRegistry = Schema.Array(
   }),
 );
 
-export interface EntityNamer {
-  readonly entityNames: ReadonlyMap<
-    string,
-    {
-      readonly deviceId: string;
-      readonly areaId: string;
-      readonly name: string;
-    }
-  >;
-  readonly deviceNames: ReadonlyMap<string, string>;
-  // Child device ID to parent device ID.
-  readonly parentDeviceIds: ReadonlyMap<string, string>;
-  // Device ID to its own area, when it has one.
-  readonly deviceAreaIds: ReadonlyMap<string, string>;
-}
-
 export const deviceName = (device: {
   readonly name?: string | null;
   readonly name_by_user?: string | null;
 }): string => device.name_by_user?.trim() || device.name?.trim() || "";
 
+// A Map that its readers can't change.
+const readonlyMap = <Key, Value>(
+  entries: ReadonlyArray<readonly [Key, Value]>,
+): ReadonlyMap<Key, Value> => new Map(entries);
+
 export const entityNamerFrom = (
   display: typeof EntityRegistryDisplay.Type,
   devices: typeof DeviceRegistry.Type,
-): EntityNamer => ({
-  entityNames: new Map(
-    display.entities.map((entry) => [
-      entry.ei,
-      {
-        deviceId: entry.di ?? "",
-        areaId: entry.ai ?? "",
-        name: entry.en ?? "",
-      },
-    ]),
-  ),
-  deviceNames: new Map(
-    devices.map((device) => [device.id, deviceName(device)]),
-  ),
-  parentDeviceIds: new Map(
-    devices.flatMap((device) =>
-      device.parent_device_id ? [[device.id, device.parent_device_id]] : [],
+) =>
+  ({
+    entityNames: readonlyMap(
+      display.entities.map((entry) => [
+        entry.ei,
+        {
+          deviceId: entry.di ?? "",
+          areaId: entry.ai ?? "",
+          name: entry.en ?? "",
+        } as const,
+      ]),
     ),
-  ),
-  deviceAreaIds: new Map(
-    devices.flatMap((device) =>
-      device.area_id ? [[device.id, device.area_id]] : [],
+    deviceNames: readonlyMap(
+      devices.map((device) => [device.id, deviceName(device)]),
     ),
-  ),
-});
+    /** Child device ID to parent device ID. */
+    parentDeviceIds: readonlyMap(
+      devices.flatMap((device) =>
+        device.parent_device_id ? [[device.id, device.parent_device_id]] : [],
+      ),
+    ),
+    /** Device ID to its own area, when it has one. */
+    deviceAreaIds: readonlyMap(
+      devices.flatMap((device) =>
+        device.area_id ? [[device.id, device.area_id]] : [],
+      ),
+    ),
+  }) as const;
+
+export type EntityNamer = ReturnType<typeof entityNamerFrom>;
 
 const capitalizeFirst = (value: string): string => {
   const characters = Array.from(value);

@@ -9,66 +9,10 @@ import { Tool } from "@opencode/schema/tool";
 import { Effect, Result, Schema } from "effect";
 import { loadManifest, type ManifestTool, runHaBridge } from "./haBridge";
 import { strictInput } from "./input";
-import {
-  EntityFacts,
-  type HomeAssistantReads,
-  namespace,
-  writePermission,
-} from "./permission";
+import { homeAssistantReads, namespace, writePermission } from "./permission";
 
 const decodeJson = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Schema.Unknown),
-);
-
-/** What `get_entity_config` prints, as far as permissions read it. */
-const decodeEntityConfig = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(
-    Schema.Struct({
-      id: Schema.NullOr(Schema.String),
-      config: Schema.Record(Schema.String, Schema.Json),
-    }),
-  ),
-);
-
-const scriptsTemplate = `{{ states.script | map(attribute='entity_id') | list }}`;
-
-/** What `render_template` prints for that template. */
-const decodeScriptIds = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(Schema.Struct({ result: Schema.Array(Schema.String) })),
-);
-
-/** What `get_registry_entries` prints for scripts, as far as it's read. */
-const decodeScripts = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(
-    Schema.Array(
-      Schema.Struct({
-        id: Schema.String,
-        unique_id: Schema.NullOr(Schema.String),
-      }),
-    ),
-  ),
-);
-
-/**
- * Reads what tells Home Assistant's own updates and buttons apart, for every
- * entity at once. No other read tool gives a button's integration.
- */
-const entityFactsTemplate = `
-{%- set ns = namespace(found=[]) -%}
-{%- for id in entity_ids -%}
-  {%- set entry = config_entry_id(id) -%}
-  {%- set ns.found = ns.found + [{
-    'entity_id': id,
-    'integration': config_entry_attr(entry, 'domain') if entry else none,
-    'device_class': state_attr(id, 'device_class'),
-    'identifiers': (device_attr(id, 'identifiers') or []) | map('list') | list,
-  }] -%}
-{%- endfor -%}
-{{ ns.found }}`;
-
-/** What `render_template` prints for that template. */
-const decodeEntityFacts = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(Schema.Struct({ result: Schema.Array(EntityFacts) })),
 );
 
 /** Tool input as JSON; each tool's own schema has already checked it. */
@@ -134,35 +78,8 @@ export default Plugin.define({
         });
       });
 
-      const reads = (call: Tool.Context): HomeAssistantReads => ({
-        config: (entityId) =>
-          runRead("get_entity_config", call, {
-            domain: entityId.split(".", 1)[0] ?? "",
-            entity_id: entityId,
-          }).pipe(Effect.flatMap(decodeEntityConfig)),
-        scripts: runRead("render_template", call, {
-          template: scriptsTemplate,
-        }).pipe(
-          Effect.flatMap(decodeScriptIds),
-          Effect.flatMap(({ result }) =>
-            runRead("get_registry_entries", call, { entity_id: result }),
-          ),
-          Effect.flatMap(decodeScripts),
-          Effect.map((scripts) =>
-            scripts.flatMap(({ id, unique_id }) =>
-              unique_id === null ? [] : [{ id, unique_id }],
-            ),
-          ),
-        ),
-        entities: (entityIds) =>
-          runRead("render_template", call, {
-            template: entityFactsTemplate,
-            variables: { entity_ids: entityIds },
-          }).pipe(
-            Effect.flatMap(decodeEntityFacts),
-            Effect.map(({ result }) => result),
-          ),
-      });
+      const reads = (call: Tool.Context) =>
+        homeAssistantReads((name, input) => runRead(name, call, input));
 
       // OpenCode's prompt only shows the action for plugin permissions, so
       // the action names the tool and what it acts on; rules match it with

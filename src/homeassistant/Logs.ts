@@ -25,7 +25,6 @@ import {
 } from "@timmo001/effect-ha";
 import {
   LogApp,
-  type LogBoots,
   type LogRequest,
   type LogSearchRequest,
   type LogSearchResults,
@@ -50,33 +49,6 @@ import {
 } from "./log.js";
 
 type LogFailure = HomeAssistantError | LogUnavailable;
-
-export interface HomeAssistantLogsService {
-  // Core's logged errors and warnings, newest first.
-  readonly getSystemLog: (
-    request: SystemLogRequest,
-  ) => Effect.Effect<ReadonlyArray<SystemLogEntry>, LogFailure>;
-  // Each new error or warning, and each repeat, oldest first. Core only
-  // sends an event for them with `fire_event` turned on, so the list is read
-  // again every few seconds instead.
-  readonly watchSystemLog: (
-    request: SystemLogRequest,
-  ) => Stream.Stream<SystemLogEntry, LogUnavailable>;
-  // A log's latest records, oldest first.
-  readonly getLog: (
-    request: LogRequest,
-  ) => Effect.Effect<ReadonlyArray<string>, LogFailure>;
-  // A log's latest records, then each new one, following reconnects.
-  readonly watchLog: (
-    request: WatchLogRequest,
-  ) => Stream.Stream<string, LogFailure>;
-  readonly getLogBoots: Effect.Effect<LogBoots, LogFailure>;
-  readonly getLogApps: Effect.Effect<ReadonlyArray<LogApp>, LogFailure>;
-  // A fuzzy search across Core's errors and logs, best match first.
-  readonly searchLogs: (
-    request: LogSearchRequest,
-  ) => Effect.Effect<LogSearchResults, LogFailure>;
-}
 
 const systemLogInterval = "5 seconds";
 
@@ -115,13 +87,10 @@ const noIntegration = () =>
     message: "only Core's log can be read for an integration",
   });
 
-export class HomeAssistantLogs extends Context.Service<
-  HomeAssistantLogs,
-  HomeAssistantLogsService
->()("HomeAssistantLogs") {
-  static readonly layer = Layer.effect(
-    HomeAssistantLogs,
-    Effect.gen(function* () {
+export class HomeAssistantLogs extends Context.Service<HomeAssistantLogs>()(
+  "HomeAssistantLogs",
+  {
+    make: Effect.gen(function* () {
       const homeAssistant = yield* HomeAssistant;
       const search = yield* Search;
       const config = yield* (yield* BridgeConfig).load;
@@ -228,6 +197,7 @@ export class HomeAssistantLogs extends Context.Service<
         );
       });
 
+      // Core's logged errors and warnings, newest first.
       const getSystemLog = Effect.fn("HomeAssistantLogs.getSystemLog")(
         function* (request: SystemLogRequest) {
           return yield* searchKept(
@@ -238,6 +208,9 @@ export class HomeAssistantLogs extends Context.Service<
         },
       );
 
+      // Each new error or warning, and each repeat, oldest first. Core only
+      // sends an event for them with `fire_event` turned on, so the list is read
+      // again every few seconds instead.
       const watchSystemLog = (request: SystemLogRequest) =>
         Stream.unwrap(
           Effect.gen(function* () {
@@ -389,6 +362,7 @@ export class HomeAssistantLogs extends Context.Service<
         );
       });
 
+      // A log's latest records, oldest first.
       const getLog = Effect.fn("HomeAssistantLogs.getLog")(function* (
         request: LogRequest,
       ) {
@@ -534,6 +508,7 @@ export class HomeAssistantLogs extends Context.Service<
           }),
         );
 
+      // A log's latest records, then each new one, following reconnects.
       const watchLog = (request: WatchLogRequest) =>
         request.source !== "core" && request.integration !== undefined
           ? Stream.fail(noIntegration())
@@ -585,10 +560,11 @@ export class HomeAssistantLogs extends Context.Service<
         return addons;
       }).pipe(Effect.withSpan("HomeAssistantLogs.getLogApps"));
 
+      // A fuzzy search across Core's errors and logs, best match first.
       // Each source's records, read together and ranked as one list.
       const searchLogs = Effect.fn("HomeAssistantLogs.searchLogs")(function* (
         request: LogSearchRequest,
-      ) {
+      ): Effect.fn.Return<LogSearchResults, LogFailure> {
         const lines = request.lines ?? searchLines;
 
         const found = yield* Effect.forEach(
@@ -631,7 +607,7 @@ export class HomeAssistantLogs extends Context.Service<
         };
       });
 
-      return HomeAssistantLogs.of({
+      return {
         getSystemLog,
         watchSystemLog,
         getLog,
@@ -639,7 +615,12 @@ export class HomeAssistantLogs extends Context.Service<
         getLogBoots,
         getLogApps,
         searchLogs,
-      });
+      } as const;
     }),
+  },
+) {
+  static readonly layer = Layer.effect(
+    HomeAssistantLogs,
+    HomeAssistantLogs.make,
   ).pipe(Layer.provide(Search.layer));
 }

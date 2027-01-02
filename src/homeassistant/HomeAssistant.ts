@@ -8,6 +8,7 @@ import {
   PubSub,
   Ref,
   Schema,
+  Scope,
   Stream,
   SubscriptionRef,
 } from "effect";
@@ -30,9 +31,7 @@ import {
   LabelRegistry,
   StateChangedEvent,
   type Action,
-  type ActionOutcome,
   type CameraSnapshot,
-  type HomeAssistantConfig,
   type HomeAssistantSession,
   type Target,
   type TemplateRender,
@@ -98,93 +97,6 @@ import {
 } from "./references.js";
 
 const searchKinds = ["entity", "device", "area"] as const;
-
-export interface HomeAssistantService {
-  readonly getEntities: (
-    request: TargetRequest,
-  ) => Effect.Effect<
-    ReadonlyArray<EntityUpdate>,
-    HomeAssistantError | TargetError
-  >;
-  // Emits the current state of every matching entity, then every change.
-  // Waits for a connection, and expands the target again after reconnects
-  // and registry changes.
-  readonly watchEntities: (
-    request: TargetRequest,
-  ) => Stream.Stream<EntityUpdate, TargetError>;
-  // Every entity in the domain, such as update, with its name.
-  readonly domainEntities: (
-    domain: string,
-  ) => Effect.Effect<ReadonlyArray<EntityUpdate>, HomeAssistantError>;
-  readonly callAction: (
-    action: Action,
-  ) => Effect.Effect<Schema.Json | null, HomeAssistantError | TargetError>;
-  // As callAction, with the ID of the context its state changes carry.
-  readonly callActionInContext: (
-    action: Action,
-  ) => Effect.Effect<ActionOutcome, HomeAssistantError | TargetError>;
-  readonly getConfig: Effect.Effect<HomeAssistantConfig, HomeAssistantError>;
-  readonly cameraSnapshot: (
-    target: Target,
-  ) => Effect.Effect<CameraSnapshot, HomeAssistantError | TargetError>;
-  // The template's first render. Fails on a render error.
-  readonly renderTemplate: (
-    request: TemplateRequest,
-  ) => Effect.Effect<TemplateRender, HomeAssistantError>;
-  // Every render as what the template depends on changes, rendering again
-  // after reconnects. Fails when Home Assistant refuses the template.
-  readonly watchTemplate: (
-    request: TemplateRequest,
-  ) => Stream.Stream<TemplateUpdate, HomeAssistantError>;
-  // Every event of a type, or of every type, following reconnects. Fails
-  // when Home Assistant refuses the subscription.
-  readonly watchEvents: (
-    request: WatchEventsRequest,
-  ) => Stream.Stream<HomeAssistantEvent, HomeAssistantError>;
-  readonly fireEvent: (
-    request: FireEventRequest,
-  ) => Effect.Effect<void, HomeAssistantError>;
-  readonly getHistory: (
-    request: HistoryRequest,
-  ) => Effect.Effect<HistoryResult, HomeAssistantError | TargetError>;
-  readonly getLogbook: (
-    request: LogbookRequest,
-  ) => Effect.Effect<LogbookResult, HomeAssistantError | TargetError>;
-  // New logbook entries, carrying on from the moment of each reconnect.
-  readonly watchLogbook: (
-    request: WatchLogbookRequest,
-  ) => Stream.Stream<LogbookEntry, HomeAssistantError | TargetError>;
-  // Each time the triggers fire, following reconnects.
-  readonly watchTrigger: (
-    request: TriggerRequest,
-  ) => Stream.Stream<TriggerEvent, HomeAssistantError>;
-  readonly testCondition: (
-    request: ConditionRequest,
-  ) => Effect.Effect<ConditionResult, HomeAssistantError>;
-  // Whether the conditions pass, then each change, following reconnects.
-  readonly watchCondition: (
-    request: WatchConditionRequest,
-  ) => Stream.Stream<ConditionUpdate, HomeAssistantError>;
-  // Checks a config without saving it: Home Assistant's own checks, then
-  // the entities, actions and registry items it names that don't exist.
-  readonly validateConfig: (
-    request: ValidateEntityConfigRequest,
-  ) => Effect.Effect<ConfigValidation, HomeAssistantError>;
-  // Searches the cached states and registries. Only a target asks Home
-  // Assistant, to expand it.
-  readonly search: (
-    request: SearchRequest,
-  ) => Effect.Effect<
-    SearchResults,
-    SearchEmpty | HomeAssistantError | TargetError
-  >;
-  // The current connection. Fails while the bridge isn't connected.
-  readonly session: Effect.Effect<HomeAssistantSession, HomeAssistantError>;
-  // Each connection as it comes up, and none while disconnected.
-  readonly sessions: Stream.Stream<Option.Option<HomeAssistantSession>>;
-  // The user the token belongs to, read once per connection.
-  readonly currentUser: Effect.Effect<CurrentUser, HomeAssistantError>;
-}
 
 const reconnectDelay = "5 seconds";
 
@@ -355,13 +267,10 @@ const isEmptyScope = (scope: {
   readonly device_ids?: ReadonlyArray<string>;
 }) => scope.entity_ids?.length === 0 && scope.device_ids?.length === 0;
 
-export class HomeAssistant extends Context.Service<
-  HomeAssistant,
-  HomeAssistantService
->()("HomeAssistant") {
-  static readonly layer = Layer.effect(
-    HomeAssistant,
-    Effect.gen(function* () {
+export class HomeAssistant extends Context.Service<HomeAssistant>()(
+  "HomeAssistant",
+  {
+    make: Effect.gen(function* () {
       const bridgeConfig = yield* BridgeConfig;
       const config = yield* bridgeConfig.load;
 
@@ -596,6 +505,7 @@ export class HomeAssistant extends Context.Service<
         Effect.forkScoped,
       );
 
+      // The current connection. Fails while the bridge isn't connected.
       const connected = SubscriptionRef.get(session).pipe(
         Effect.flatMap(
           Option.match({
@@ -610,6 +520,7 @@ export class HomeAssistant extends Context.Service<
         ),
       );
 
+      // The user the token belongs to, read once per connection.
       const currentUser = Effect.gen(function* () {
         const known = yield* Ref.get(user);
 
@@ -678,7 +589,10 @@ export class HomeAssistant extends Context.Service<
       // Sorted, as Home Assistant expands a target in no fixed order.
       const getEntities = Effect.fn("HomeAssistant.getEntities")(function* (
         request: TargetRequest,
-      ) {
+      ): Effect.fn.Return<
+        ReadonlyArray<EntityUpdate>,
+        HomeAssistantError | TargetError
+      > {
         const current = yield* connected;
         const resolved = yield* resolve(request.target, request.domain);
 
@@ -700,8 +614,11 @@ export class HomeAssistant extends Context.Service<
         );
       });
 
+      // Every entity in the domain, such as update, with its name.
       const domainEntities = Effect.fn("HomeAssistant.domainEntities")(
-        function* (domain: string) {
+        function* (
+          domain: string,
+        ): Effect.fn.Return<ReadonlyArray<EntityUpdate>, HomeAssistantError> {
           yield* connected;
 
           return yield* Effect.forEach(
@@ -713,7 +630,12 @@ export class HomeAssistant extends Context.Service<
         },
       );
 
-      const watchEntities = (request: TargetRequest) =>
+      // Emits the current state of every matching entity, then every change.
+      // Waits for a connection, and expands the target again after reconnects
+      // and registry changes.
+      const watchEntities = (
+        request: TargetRequest,
+      ): Stream.Stream<EntityUpdate, TargetError> =>
         Stream.unwrap(
           Effect.gen(function* () {
             const subscription = yield* PubSub.subscribe(changes);
@@ -811,8 +733,11 @@ export class HomeAssistant extends Context.Service<
           ),
         );
 
+      // The template's first render. Fails on a render error.
       const renderTemplate = Effect.fn("HomeAssistant.renderTemplate")(
-        function* (request: TemplateRequest) {
+        function* (
+          request: TemplateRequest,
+        ): Effect.fn.Return<TemplateRender, HomeAssistantError, Scope.Scope> {
           const current = yield* connected;
           // Home Assistant can report the same warning more than once.
           const warnings = new Set<string>();
@@ -852,11 +777,15 @@ export class HomeAssistant extends Context.Service<
         Effect.scoped,
       );
 
+      // Every render as what the template depends on changes, rendering again
+      // after reconnects. Fails when Home Assistant refuses the template.
       const watchTemplate = (request: TemplateRequest) =>
         followSessions(() =>
           Effect.succeed(templateSubscription(request)),
         ).pipe(Stream.mapEffect(decodeTemplateUpdate));
 
+      // Every event of a type, or of every type, following reconnects. Fails
+      // when Home Assistant refuses the subscription.
       const watchEvents = (request: WatchEventsRequest) =>
         followSessions(() =>
           Effect.succeed<HomeAssistantSubscription>({
@@ -875,7 +804,7 @@ export class HomeAssistant extends Context.Service<
 
       const getHistory = Effect.fn("HomeAssistant.getHistory")(function* (
         request: HistoryRequest,
-      ) {
+      ): Effect.fn.Return<HistoryResult, HomeAssistantError | TargetError> {
         const current = yield* connected;
         const entityIds = yield* expandEntities(current, request);
 
@@ -979,7 +908,7 @@ export class HomeAssistant extends Context.Service<
 
       const getLogbook = Effect.fn("HomeAssistant.getLogbook")(function* (
         request: LogbookRequest,
-      ) {
+      ): Effect.fn.Return<LogbookResult, HomeAssistantError | TargetError> {
         const current = yield* connected;
 
         // A domain without a target is asked for by its entities, so Home
@@ -1035,6 +964,7 @@ export class HomeAssistant extends Context.Service<
         };
       });
 
+      // New logbook entries, carrying on from the moment of each reconnect.
       // Home Assistant sends historical entries, then live ones, then a
       // catch-up batch for events the recorder had not committed. Live
       // entries are held until that batch arrives, so a gap entry is not
@@ -1086,6 +1016,7 @@ export class HomeAssistant extends Context.Service<
           }),
         );
 
+      // Each time the triggers fire, following reconnects.
       const watchTrigger = (request: TriggerRequest) =>
         followSessions(() =>
           Effect.succeed<HomeAssistantSubscription>({
@@ -1107,6 +1038,7 @@ export class HomeAssistant extends Context.Service<
         return yield* decodeConditionResult(result);
       });
 
+      // Whether the conditions pass, then each change, following reconnects.
       const watchCondition = (request: WatchConditionRequest) =>
         followSessions(() =>
           Effect.succeed<HomeAssistantSubscription>({
@@ -1128,8 +1060,12 @@ export class HomeAssistant extends Context.Service<
             ),
           );
 
+      // Checks a config without saving it: Home Assistant's own checks, then
+      // the entities, actions and registry items it names that don't exist.
       const validateConfig = Effect.fn("HomeAssistant.validateConfig")(
-        function* (request: ValidateEntityConfigRequest) {
+        function* (
+          request: ValidateEntityConfigRequest,
+        ): Effect.fn.Return<ConfigValidation, HomeAssistantError> {
           const current = yield* connected;
           const parts = configParts(request.domain, request.config);
 
@@ -1201,6 +1137,7 @@ export class HomeAssistant extends Context.Service<
         },
       );
 
+      // As callAction, with the ID of the context its state changes carry.
       const callActionInContext = Effect.fn("HomeAssistant.callAction")(
         function* (action: Action) {
           const current = yield* connected;
@@ -1230,7 +1167,7 @@ export class HomeAssistant extends Context.Service<
 
       const snapshot = Effect.fn("HomeAssistant.cameraSnapshot")(function* (
         target: Target,
-      ) {
+      ): Effect.fn.Return<CameraSnapshot, HomeAssistantError | TargetError> {
         const entityIds = yield* expandEntities(yield* connected, {
           target,
           domain: "camera",
@@ -1260,9 +1197,14 @@ export class HomeAssistant extends Context.Service<
         } satisfies TargetMembers;
       });
 
+      // Searches the cached states and registries. Only a target asks Home
+      // Assistant, to expand it.
       const runSearch = Effect.fn("HomeAssistant.search")(function* (
         request: SearchRequest,
-      ) {
+      ): Effect.fn.Return<
+        SearchResults,
+        SearchEmpty | HomeAssistantError | TargetError
+      > {
         const query = request.query?.trim() ?? "";
 
         if (
@@ -1330,7 +1272,7 @@ export class HomeAssistant extends Context.Service<
         } satisfies SearchResults;
       });
 
-      return HomeAssistant.of({
+      return {
         getEntities,
         watchEntities,
         domainEntities,
@@ -1351,9 +1293,17 @@ export class HomeAssistant extends Context.Service<
         validateConfig,
         search: runSearch,
         session: connected,
+        // Each connection as it comes up, and none while disconnected.
         sessions: SubscriptionRef.changes(session),
         currentUser,
-      });
+      } as const;
     }),
-  ).pipe(Layer.provide(Search.layer));
+  },
+) {
+  static readonly layer = Layer.effect(HomeAssistant, HomeAssistant.make).pipe(
+    Layer.provide(Search.layer),
+  );
 }
+
+/** The shape of the {@link HomeAssistant} service. */
+export type HomeAssistantService = HomeAssistant["Service"];

@@ -8,7 +8,6 @@ import {
   Path,
   Redacted,
   Schema,
-  Terminal,
 } from "effect";
 import { Prompt } from "effect/cli";
 import { SupervisorOptions } from "@timmo001/effect-ha";
@@ -50,23 +49,10 @@ const decodeConfigFile = Schema.decodeUnknownEffect(ConfigFile);
 const isHttpUrl = (value: string) =>
   value.startsWith("http://") || value.startsWith("https://");
 
-export interface BridgeConfigService {
-  readonly path: string;
-  readonly load: Effect.Effect<HomeAssistantConfig, ConfigError>;
-  readonly setup: Effect.Effect<
-    HomeAssistantConfig,
-    ConfigError,
-    Terminal.Terminal
-  >;
-}
-
-export class BridgeConfig extends Context.Service<
-  BridgeConfig,
-  BridgeConfigService
->()("BridgeConfig") {
-  static readonly layer = Layer.effect(
-    BridgeConfig,
-    Effect.gen(function* () {
+export class BridgeConfig extends Context.Service<BridgeConfig>()(
+  "BridgeConfig",
+  {
+    make: Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const home = yield* Config.String("HOME").pipe(Config.withDefault(""));
@@ -203,7 +189,7 @@ export class BridgeConfig extends Context.Service<
           }),
         );
 
-        const config = { url, token };
+        const config: HomeAssistantConfig = { url, token };
         yield* save(config);
 
         return config;
@@ -215,7 +201,9 @@ export class BridgeConfig extends Context.Service<
         Effect.provideService(Path.Path, path),
       );
 
-      return BridgeConfig.of({ path: configPath, load, setup });
+      return { path: configPath, load, setup } as const;
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(BridgeConfig, BridgeConfig.make);
 }

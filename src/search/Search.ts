@@ -117,8 +117,8 @@ export const selectResults = <T, Name extends string>(
   };
 };
 
-/** Shared search over in-memory items. */
-export interface SearchService {
+/** Fuse.js-backed search with token matching across weighted fields. */
+const fuseSearch = {
   /**
    * Typo-tolerant search, loose enough for ambiguous queries from agents and
    * people. Every query word must match some field. An empty query
@@ -126,153 +126,148 @@ export interface SearchService {
    * {@link selectResults} for pruning and ordering. `total` counts every
    * close match so callers can say when more are available.
    */
-  readonly fuzzy: <T, Name extends string>(
-    input: SearchInput<T, Name>,
-  ) => Effect.Effect<SearchResults<T, Name>>;
-}
+  fuzzy: <T, Name extends string>({
+    items,
+    query,
+    keys,
+    primary,
+    overrides = {},
+  }: SearchInput<T, Name>) =>
+    Effect.sync((): SearchResults<T, Name> => {
+      const trimmed = query.trim();
+
+      if (trimmed === "") return { results: [], total: 0 };
+
+      // Fuse searches a list of strings without its keys, and then doesn't
+      // say which key matched, so every item is wrapped.
+      const fuse = new Fuse(
+        items.map((item) => ({ item })),
+        {
+          keys: keys.map(({ name, weight, getFn }) => ({
+            name,
+            weight,
+            getFn: ({ item }: { readonly item: T }) => getFn(item) ?? undefined,
+          })),
+          threshold: overrides.threshold ?? 0.3,
+          minMatchCharLength: overrides.minMatchCharLength ?? 2,
+          ignoreFieldNorm: overrides.ignoreFieldNorm ?? false,
+          ignoreDiacritics: true,
+          ignoreLocation: true,
+          includeScore: true,
+          includeMatches: true,
+        },
+      );
+
+      const names = new Set<string>(keys.map(({ name }) => name));
+
+      const normalise = (value: string) =>
+        value
+          .normalize("NFD")
+          .replace(/\p{Diacritic}/gu, "")
+          .toLowerCase();
+
+      const terms = normalise(trimmed).split(/\s+/);
+
+      const onlyMidWord = (item: T) => {
+        const values = keys
+          .flatMap(({ getFn }) => [getFn(item) ?? []].flat())
+          .map(normalise);
+
+        const words = values.flatMap((value) => value.split(/[^\p{L}\p{N}]+/u));
+
+        return terms.some(
+          (term) =>
+            values.some((value) => value.includes(term)) &&
+            !words.some((word) => word.startsWith(term)),
+        );
+      };
+
+      const penalty = overrides.midWordPenalty ?? 25;
+
+      const weights = new Map<string, number>(
+        keys.map(({ name, weight }) => [name, weight]),
+      );
+
+      const topWeight = Math.max(...weights.values());
+
+      // Fuse scores an exact match in any field as perfect, so a term is
+      // scaled by the weight of the heaviest field it matched: matching only
+      // an area ranks below matching the name.
+      const keyFactor = (matched: ReadonlyArray<string | undefined>) =>
+        Math.max(
+          0,
+          ...matched.map((key) =>
+            key === undefined ? 0 : (weights.get(key) ?? 0) / topWeight,
+          ),
+        );
+
+      // Each term is searched separately, as the frontend's quick bar does,
+      // so terms spread across fields (a name and an area) still score well.
+      // An item must match every term; its score is the mean term score.
+      const perTerm = terms.map(
+        (term) =>
+          new Map(
+            fuse.search(term).map(({ refIndex, score, matches }) => {
+              const matched = (matches ?? []).map(({ key }) => key);
+
+              return [
+                refIndex,
+                {
+                  score: (1 - (score ?? 1)) * keyFactor(matched),
+                  keys: matched,
+                },
+              ];
+            }),
+          ),
+      );
+
+      const [first = new Map(), ...rest] = perTerm;
+
+      const scored = Array.from(first.keys()).flatMap(
+        (index): Array<SearchResult<T, Name>> => {
+          const matches = perTerm.map((term) => term.get(index));
+
+          if (rest.some((term) => !term.has(index))) {
+            return [];
+          }
+
+          const item = items[index];
+
+          if (item === undefined) {
+            return [];
+          }
+
+          const mean =
+            matches.reduce((sum, match) => sum + (match?.score ?? 0), 0) /
+            terms.length;
+
+          return [
+            {
+              item,
+              score: Math.max(
+                1,
+                Math.round(mean * 100) - (onlyMidWord(item) ? penalty : 0),
+              ),
+              matched: [
+                ...new Set(matches.flatMap((match) => match?.keys ?? [])),
+              ].filter(
+                (key): key is Name => key !== undefined && names.has(key),
+              ),
+            },
+          ];
+        },
+      );
+
+      return selectResults(scored, primary, overrides);
+    }).pipe(Effect.withSpan("Search.fuzzy")),
+} as const;
+
+/** Shared search over in-memory items. */
+export type SearchService = typeof fuseSearch;
 
 /** Effect service for {@link SearchService}. */
 export class Search extends Context.Service<Search, SearchService>()(
   "ha-bridge/Search",
 ) {
-  /** Fuse.js-backed search with token matching across weighted fields. */
-  static readonly layer = Layer.succeed(Search, {
-    fuzzy: <T, Name extends string>({
-      items,
-      query,
-      keys,
-      primary,
-      overrides = {},
-    }: SearchInput<T, Name>) =>
-      Effect.sync((): SearchResults<T, Name> => {
-        const trimmed = query.trim();
-
-        if (trimmed === "") return { results: [], total: 0 };
-
-        // Fuse searches a list of strings without its keys, and then doesn't
-        // say which key matched, so every item is wrapped.
-        const fuse = new Fuse(
-          items.map((item) => ({ item })),
-          {
-            keys: keys.map(({ name, weight, getFn }) => ({
-              name,
-              weight,
-              getFn: ({ item }: { readonly item: T }) =>
-                getFn(item) ?? undefined,
-            })),
-            threshold: overrides.threshold ?? 0.3,
-            minMatchCharLength: overrides.minMatchCharLength ?? 2,
-            ignoreFieldNorm: overrides.ignoreFieldNorm ?? false,
-            ignoreDiacritics: true,
-            ignoreLocation: true,
-            includeScore: true,
-            includeMatches: true,
-          },
-        );
-
-        const names = new Set<string>(keys.map(({ name }) => name));
-
-        const normalise = (value: string) =>
-          value
-            .normalize("NFD")
-            .replace(/\p{Diacritic}/gu, "")
-            .toLowerCase();
-
-        const terms = normalise(trimmed).split(/\s+/);
-
-        const onlyMidWord = (item: T) => {
-          const values = keys
-            .flatMap(({ getFn }) => [getFn(item) ?? []].flat())
-            .map(normalise);
-
-          const words = values.flatMap((value) =>
-            value.split(/[^\p{L}\p{N}]+/u),
-          );
-
-          return terms.some(
-            (term) =>
-              values.some((value) => value.includes(term)) &&
-              !words.some((word) => word.startsWith(term)),
-          );
-        };
-
-        const penalty = overrides.midWordPenalty ?? 25;
-
-        const weights = new Map<string, number>(
-          keys.map(({ name, weight }) => [name, weight]),
-        );
-
-        const topWeight = Math.max(...weights.values());
-
-        // Fuse scores an exact match in any field as perfect, so a term is
-        // scaled by the weight of the heaviest field it matched: matching only
-        // an area ranks below matching the name.
-        const keyFactor = (matched: ReadonlyArray<string | undefined>) =>
-          Math.max(
-            0,
-            ...matched.map((key) =>
-              key === undefined ? 0 : (weights.get(key) ?? 0) / topWeight,
-            ),
-          );
-
-        // Each term is searched separately, as the frontend's quick bar does,
-        // so terms spread across fields (a name and an area) still score well.
-        // An item must match every term; its score is the mean term score.
-        const perTerm = terms.map(
-          (term) =>
-            new Map(
-              fuse.search(term).map(({ refIndex, score, matches }) => {
-                const matched = (matches ?? []).map(({ key }) => key);
-
-                return [
-                  refIndex,
-                  {
-                    score: (1 - (score ?? 1)) * keyFactor(matched),
-                    keys: matched,
-                  },
-                ];
-              }),
-            ),
-        );
-
-        const [first = new Map(), ...rest] = perTerm;
-
-        const scored = Array.from(first.keys()).flatMap(
-          (index): Array<SearchResult<T, Name>> => {
-            const matches = perTerm.map((term) => term.get(index));
-
-            if (rest.some((term) => !term.has(index))) {
-              return [];
-            }
-
-            const item = items[index];
-
-            if (item === undefined) {
-              return [];
-            }
-
-            const mean =
-              matches.reduce((sum, match) => sum + (match?.score ?? 0), 0) /
-              terms.length;
-
-            return [
-              {
-                item,
-                score: Math.max(
-                  1,
-                  Math.round(mean * 100) - (onlyMidWord(item) ? penalty : 0),
-                ),
-                matched: [
-                  ...new Set(matches.flatMap((match) => match?.keys ?? [])),
-                ].filter(
-                  (key): key is Name => key !== undefined && names.has(key),
-                ),
-              },
-            ];
-          },
-        );
-
-        return selectResults(scored, primary, overrides);
-      }).pipe(Effect.withSpan("Search.fuzzy")),
-  });
+  static readonly layer = Layer.succeed(Search, fuseSearch);
 }
