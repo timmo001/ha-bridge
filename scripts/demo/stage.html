@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Demo</title>
+    <link rel="stylesheet" href="/xterm.css" />
+    <style>
+      @font-face {
+        font-family: "Geist Mono";
+        src: url("/mono.ttf");
+        font-weight: 100 900;
+      }
+      /* The terminal measures rows of one character, which ligatures shrink */
+      * {
+        font-variant-ligatures: none;
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        background: #0a0c12;
+        color: #e8eaf0;
+        color-scheme: dark;
+        font: 600 14px "Geist Mono";
+      }
+      body {
+        display: grid;
+        gap: 10px;
+      }
+      body.wide {
+        grid-template-columns: minmax(0, 1fr) 556px;
+      }
+      body.tall {
+        grid-template-rows: 306px minmax(0, 1fr);
+        gap: 6px;
+      }
+      section {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        border: 1px solid #2b3342;
+        border-radius: 10px;
+        overflow: hidden;
+        background: #11141c;
+      }
+      h1 {
+        flex: none;
+        margin: 0;
+        padding: 5px 14px;
+        font: inherit;
+        color: #aab2c5;
+        border-bottom: 1px solid #2b3342;
+      }
+      .tall #house {
+        order: -1;
+      }
+      .tall h1 {
+        display: none;
+      }
+      #screen {
+        flex: 1;
+        min-height: 0;
+        margin: 12px 14px;
+      }
+      .tall #screen {
+        margin: 8px 10px;
+      }
+      iframe {
+        flex: 1;
+        border: 0;
+      }
+      .xterm .xterm-viewport {
+        overflow: hidden !important;
+      }
+    </style>
+  </head>
+  <body>
+    <section id="terminal">
+      <h1>Terminal</h1>
+      <div id="screen"></div>
+    </section>
+    <section id="house">
+      <h1>Home Assistant</h1>
+      <iframe title="Home Assistant"></iframe>
+    </section>
+    <script type="module">
+      import { Terminal } from "/xterm.mjs";
+
+      const settings = new URLSearchParams(location.search);
+      document.body.className = settings.get("layout");
+      document.querySelector("iframe").src = settings.get("house");
+
+      const fontSize = Number(settings.get("font"));
+      await document.fonts.load(`${fontSize}px "Geist Mono"`);
+      const terminal = new Terminal({
+        cols: Number(settings.get("cols")),
+        rows: Number(settings.get("rows")),
+        fontFamily: "Geist Mono",
+        fontSize,
+        lineHeight: 1.25,
+        cursorBlink: false,
+        cursorInactiveStyle: "block",
+        scrollback: 0,
+        theme: { background: "#11141c", foreground: "#e8eaf0" },
+      });
+      terminal.open(document.querySelector("#screen"));
+      terminal.focus();
+
+      const socket = new WebSocket(`ws://${location.host}/shell`);
+      socket.binaryType = "arraybuffer";
+      socket.onmessage = ({ data }) => terminal.write(new Uint8Array(data));
+    </script>
+  </body>
+</html>

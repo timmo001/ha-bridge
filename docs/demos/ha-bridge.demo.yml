@@ -1,0 +1,21 @@
+# The clip on the project's page and its featured card. Make it again with:
+#   bunx @timmo001/groundwork-pages demo docs/demos/ha-bridge.demo.yml
+title: Home Assistant Bridge
+source: recording
+tagline: One connection to Home Assistant for your apps, terminal and agents
+note: Made-up house. These are the commands an agent runs.
+sound: docs/demos/ha-bridge.flac
+poster: "on"
+recording:
+  make: scripts/demo/make.sh
+watch:
+  - scripts/demo
+steps:
+  - id: ask
+    caption: Ask what's in the lounge. The light is off
+  - id: "on"
+    caption: Turn the light on from the terminal
+  - id: colour
+    caption: Then make it purple
+end:
+  - ha-bridge.timmo.dev
