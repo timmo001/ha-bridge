@@ -11,7 +11,8 @@ dispatch:
 tools:
   - repo: home-assistant/core
     reviewed: 2026.12.3
-    review: Run mise run drift:core against a Core checkout at the new tag and adapt effect-ha for new, removed or changed actions, then save the snapshot with --update. Check the WebSocket client and entity config editing in src/homeassistant against the release notes.
+    prereleases: true
+    review: Check beta and release tags against a sparse checkout of homeassistant/components at the new tag with mise run drift:core -- --core <checkout>. Adapt effect-ha for domain, action, type and schema changes (additions and removals), then save the snapshot with --update. Check the WebSocket client, reply shapes and entity config editing in src/homeassistant against the release notes (see wiki repos/timmo001/ha-bridge/drift for scope and prior notes).
 sources:
   - name: Home Assistant developer blog
     links:
