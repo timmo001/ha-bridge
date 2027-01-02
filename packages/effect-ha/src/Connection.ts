@@ -332,7 +332,11 @@ const decodeActionResult = Schema.decodeUnknownEffect(
     response: Schema.optionalKey(Schema.Json),
     // Lenient, as the action has run by the time this is read.
     context: Schema.optionalKey(
-      Schema.Struct({ id: Schema.optionalKey(Schema.String) }),
+      Schema.NullOr(
+        Schema.Struct({
+          id: Schema.optionalKey(Schema.NullOr(Schema.String)),
+        }),
+      ),
     ),
   }),
 );
@@ -541,7 +545,7 @@ export const connect = Effect.fn("HomeAssistant.connect")(function* (options: {
 
     return {
       response: response ?? null,
-      contextId: context?.id,
+      contextId: context?.id ?? undefined,
     } satisfies ActionOutcome;
   });
 
