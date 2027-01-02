@@ -2,7 +2,15 @@
 // page always matches the command tree in src/index.ts. With --check it only
 // reads, and fails when the files on disk don't match the help.
 import { BunRuntime, BunServices } from "@effect/platform-bun";
-import { Console, Effect, FileSystem, Option, Path, Predicate } from "effect";
+import {
+  Console,
+  Effect,
+  FileSystem,
+  Option,
+  Path,
+  Predicate,
+  Schema,
+} from "effect";
 import { CliError, CliOutput, Command, Flag } from "effect/cli";
 import type { PlatformError } from "effect/PlatformError";
 import { cli } from "../src/index.js";
@@ -12,15 +20,19 @@ const outDir = "docs/src/content/docs/commands";
 // Imported by docs/blume.config.ts for the Commands sidebar group.
 const sidebarFile = "docs/commands-sidebar.json";
 
-interface Subcommand {
-  readonly name: string;
-  readonly alias: string | undefined;
-}
+const Subcommand = Schema.Struct({
+  name: Schema.String,
+  alias: Schema.UndefinedOr(Schema.String),
+});
 
-interface GeneratedFile {
-  readonly file: string;
-  readonly content: string;
-}
+type Subcommand = typeof Subcommand.Type;
+
+const GeneratedFile = Schema.Struct({
+  file: Schema.String,
+  content: Schema.String,
+});
+
+type GeneratedFile = typeof GeneratedFile.Type;
 
 const sections = (help: string) => {
   const result = new Map<string, Array<string>>();

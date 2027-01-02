@@ -39,11 +39,17 @@ const ignored = new Map([
 
 const placeholderText = "placeholder";
 
+// Calling it gives it back, which only a named type can say.
+type Callable = () => Callable;
+
 // Stands in for any argument: a target, string, number, date or options
 // object. Arrow functions have no non-configurable keys for `ownKeys` to list.
-interface Placeholder {
-  (): Placeholder;
-}
+// A schema can only check that it's a function.
+const Placeholder = Schema.declare((input): input is Callable =>
+  Predicate.isFunction(input),
+);
+
+type Placeholder = typeof Placeholder.Type;
 
 const placeholder: Placeholder = new Proxy((): Placeholder => placeholder, {
   get: (_target, key) =>
@@ -142,10 +148,12 @@ class CoreDrift extends Data.TaggedError("CoreDrift")<{
   readonly message: string;
 }> {}
 
-type Snapshot = Readonly<Record<string, ReadonlyArray<string>>>;
+const Snapshot = Schema.Record(Schema.String, Schema.Array(Schema.String));
 
-const SnapshotSchema = Schema.fromJsonString(
-  Schema.Record(Schema.String, Schema.Array(Schema.String)),
+type Snapshot = typeof Snapshot.Type;
+
+const decodeSnapshot = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(Snapshot),
 );
 
 const coreActions = Effect.fn("coreActions")(function* (
@@ -248,9 +256,7 @@ const check = Command.make(
       }
 
       const snapshot: Snapshot = (yield* fs.exists(snapshotFile))
-        ? yield* Schema.decodeEffect(SnapshotSchema)(
-            yield* fs.readFileString(snapshotFile),
-          )
+        ? yield* decodeSnapshot(yield* fs.readFileString(snapshotFile))
         : {};
 
       const snapshotNames = new Set(Object.keys(snapshot));

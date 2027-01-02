@@ -3,55 +3,73 @@
  * runs its `call_action`, asking `decide` for each permission.
  */
 import { Tool } from "@opencode/schema/tool";
-import { Cause, Effect, Exit, type Schema } from "effect";
+import { Cause, Effect, Exit, Predicate, Schema } from "effect";
 import plugin from "../index";
 
 export type Decide = (resources: ReadonlyArray<string>) => boolean;
 
-export interface Outcome {
-  readonly state: "ok" | "refused" | "failed" | "died";
-  readonly message: string;
-}
+export const Outcome = Schema.Struct({
+  state: Schema.Literals(["ok", "refused", "failed", "died"]),
+  message: Schema.String,
+});
+
+export type Outcome = typeof Outcome.Type;
 
 export type ActionInput = Readonly<Record<string, Schema.Json>>;
 
-interface Call {
-  readonly sessionID: string;
-  readonly agent: string;
-  readonly messageID: string;
-  readonly id: string;
-}
+const Call = Schema.Struct({
+  sessionID: Schema.String,
+  agent: Schema.String,
+  messageID: Schema.String,
+  id: Schema.String,
+});
 
-interface Registered {
-  readonly name: string;
-  readonly execute: (
-    input: ActionInput,
-    call: Call,
-  ) => Effect.Effect<unknown, Tool.Error>;
-}
+type Call = typeof Call.Type;
+
+// A schema can only check that a value is a function, not what it takes or
+// returns.
+const func = <F>() =>
+  Schema.declare((value): value is F => Predicate.isFunction(value));
+
+const Registered = Schema.Struct({
+  name: Schema.String,
+  execute:
+    func<
+      (input: ActionInput, call: Call) => Effect.Effect<unknown, Tool.Error>
+    >(),
+});
+
+type Registered = typeof Registered.Type;
+
+type Change = (draft: {
+  readonly namespace: () => void;
+  readonly add: (tool: Registered) => void;
+}) => void;
 
 /** The parts of OpenCode's plugin context the plugin uses. */
-interface Context {
-  readonly session: {
-    readonly get: () => Effect.Effect<{
-      readonly location: { readonly directory: string };
-    }>;
-  };
-  readonly permission: {
-    readonly assert: (request: {
-      readonly sessionID: string;
-      readonly resources: ReadonlyArray<string>;
-    }) => Effect.Effect<void, Tool.Error>;
-  };
-  readonly tool: {
-    readonly transform: (
-      change: (draft: {
-        readonly namespace: () => void;
-        readonly add: (tool: Registered) => void;
-      }) => void,
-    ) => Effect.Effect<void>;
-  };
-}
+const Context = Schema.Struct({
+  session: Schema.Struct({
+    get: func<
+      () => Effect.Effect<{
+        readonly location: { readonly directory: string };
+      }>
+    >(),
+  }),
+  permission: Schema.Struct({
+    assert:
+      func<
+        (request: {
+          readonly sessionID: string;
+          readonly resources: ReadonlyArray<string>;
+        }) => Effect.Effect<void, Tool.Error>
+      >(),
+  }),
+  tool: Schema.Struct({
+    transform: func<(change: Change) => Effect.Effect<void>>(),
+  }),
+});
+
+type Context = typeof Context.Type;
 
 const refusal = "The user's rules refuse this";
 

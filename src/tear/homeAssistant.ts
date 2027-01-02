@@ -50,13 +50,16 @@ const restartButton = "button.home_assistant_restart";
 const coreUpdate = "update.home_assistant_core_update";
 
 /** A step of a script, or the action an agent calls for the same. */
-export interface Step {
-  readonly [key: string]: Json;
-}
+export const Step = Schema.Record(Schema.String, Schema.Json);
 
-interface ActionStep extends Step {
-  readonly action: string;
-}
+export type Step = typeof Step.Type;
+
+const ActionStep = Schema.StructWithRest(
+  Schema.Struct({ action: Schema.String }),
+  [Step],
+);
+
+type ActionStep = typeof ActionStep.Type;
 
 export const actionFor: Record<Doing, ActionStep> = {
   restart: { action: "homeassistant.restart" },
@@ -92,10 +95,12 @@ export const scriptId = (doing: Doing, nesting: Nesting) =>
 export const scriptEntity = (doing: Doing, nesting: Nesting) =>
   `script.renamed_${doing}_${nesting}`;
 
-interface Script {
-  readonly id: Json;
-  readonly sequence: ReadonlyArray<Step>;
-}
+const Script = Schema.Struct({
+  id: Schema.Json,
+  sequence: Schema.Array(Step),
+});
+
+type Script = typeof Script.Type;
 
 const scripts = new Map<string, Script>([
   ...doings.flatMap((doing) =>
@@ -159,12 +164,17 @@ const entityIds = (...sources: ReadonlyArray<Json | undefined>) =>
   });
 
 /** An action Home Assistant has started and not finished. */
-interface Running {
-  readonly action: string;
+const Running = Schema.Struct({
+  action: Schema.String,
   /** The caller's number for it, when it gave one. */
-  readonly call: Json | undefined;
-  readonly finish: () => void;
-}
+  call: Schema.UndefinedOr(Schema.Json),
+  // A schema can only check that it's a function.
+  finish: Schema.declare((value): value is () => void =>
+    Predicate.isFunction(value),
+  ),
+});
+
+type Running = typeof Running.Type;
 
 export class HomeAssistantStandIn {
   readonly values: Record<Movable, number> = {

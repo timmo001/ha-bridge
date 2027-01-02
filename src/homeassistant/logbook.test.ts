@@ -1,14 +1,17 @@
 import { describe, expect, test } from "bun:test";
+import { Schema } from "effect";
 import {
   acceptLogbookBatch,
   initialLogbookCursor,
   type LogbookBatch,
 } from "./logbook.js";
 
-interface Entry {
-  readonly when: string;
-  readonly entity_id: string;
-}
+const Entry = Schema.Struct({
+  when: Schema.String,
+  entity_id: Schema.String,
+});
+
+type Entry = typeof Entry.Type;
 
 const at = (millis: number, entity: string): Entry => ({
   when: new Date(millis).toISOString(),

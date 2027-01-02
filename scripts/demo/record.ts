@@ -24,27 +24,34 @@ const stagePort = 7000;
 // How much of the clip comes before the first key, in seconds
 const beforeTyping = 0.8;
 
-interface Command {
-  readonly id: string;
-  readonly run: string;
+const Command = Schema.Struct({
+  id: Schema.String,
+  run: Schema.String,
   // The light afterwards, and how long to look at it
-  readonly expect: { readonly state: string; readonly hue?: number };
-  readonly hold: number;
-}
+  expect: Schema.Struct({
+    state: Schema.String,
+    hue: Schema.optional(Schema.Finite),
+  }),
+  hold: Schema.Finite,
+});
 
-interface Framing {
-  readonly width: number;
-  readonly height: number;
-  readonly scale: number;
-  readonly layout: "wide" | "tall";
+type Command = typeof Command.Type;
+
+const Framing = Schema.Struct({
+  width: Schema.Finite,
+  height: Schema.Finite,
+  scale: Schema.Finite,
+  layout: Schema.Literals(["wide", "tall"]),
   // Wide enough that the longest command breaks between words
-  readonly cols: number;
-  readonly rows: number;
-  readonly font: number;
+  cols: Schema.Finite,
+  rows: Schema.Finite,
+  font: Schema.Finite,
   // A spot on the filmed room's wall, in the picture's pixels
-  readonly wall: { readonly x: number; readonly y: number };
-  readonly commands: ReadonlyArray<Command>;
-}
+  wall: Schema.Struct({ x: Schema.Finite, y: Schema.Finite }),
+  commands: Schema.Array(Command),
+});
+
+type Framing = typeof Framing.Type;
 
 const ask: Command = {
   id: "ask",

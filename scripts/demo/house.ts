@@ -1,7 +1,11 @@
 // The made-up house in the demo clip: its drawings, and the files of the
 // throwaway Home Assistant that shows them on stock cards.
+import { Predicate, Schema } from "effect";
 
-type Colour = readonly [red: number, green: number, blue: number];
+// Red, green and blue
+const Colour = Schema.Tuple([Schema.Finite, Schema.Finite, Schema.Finite]);
+
+type Colour = typeof Colour.Type;
 
 const warmWhite: Colour = [255, 222, 168];
 
@@ -38,15 +42,20 @@ const under =
 
 type Paint = ReturnType<typeof under>;
 
-interface Room {
-  readonly name: string;
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-  readonly wall: Colour;
-  readonly furniture: (paint: Paint) => string;
-}
+const Room = Schema.Struct({
+  name: Schema.String,
+  x: Schema.Finite,
+  y: Schema.Finite,
+  width: Schema.Finite,
+  height: Schema.Finite,
+  wall: Colour,
+  // A schema can only check that it's a function.
+  furniture: Schema.declare((value): value is (paint: Paint) => string =>
+    Predicate.isFunction(value),
+  ),
+});
+
+type Room = typeof Room.Type;
 
 const rooms: ReadonlyArray<Room> = [
   {

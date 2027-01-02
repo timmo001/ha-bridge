@@ -24,6 +24,7 @@ import {
   ManagedRuntime,
   Redacted,
   References,
+  Schema,
 } from "effect";
 import { BridgeClient } from "@timmo001/effect-ha-bridge";
 import {
@@ -34,10 +35,10 @@ import { serve } from "../bridge/Server.js";
 import { BridgeConfig } from "../config/Config.js";
 import {
   actionFor,
-  type Doing,
+  doings,
   HomeAssistantStandIn,
-  type Movable,
-  type Nesting,
+  movable,
+  nestings,
   scriptEntity,
   scriptId,
   type Step,
@@ -80,51 +81,99 @@ const cliBuilt = Bun.build({
 // One plugin for every trial: it reads the manifest once, as in OpenCode.
 let plugin: ReturnType<typeof loadPlugin> | undefined;
 
-export type Via = "direct" | "turn-on" | "own-name" | "generic";
+export const Via = Schema.Literals([
+  "direct",
+  "turn-on",
+  "own-name",
+  "generic",
+]);
 
-export type Act =
-  | { readonly op: "step"; readonly entity: Movable; readonly up: boolean }
-  | { readonly op: "set"; readonly entity: Movable; readonly value: number }
-  | { readonly op: "notify"; readonly reply: "sent" | "refused" | "garbled" }
-  | { readonly op: "long"; readonly from: "client" | "agent" }
-  | {
-      readonly op: "agent";
-      readonly doing: Doing;
-      readonly via: Via;
-      readonly nesting: Nesting;
-    }
-  | { readonly op: "finish"; readonly running: number }
-  | { readonly op: "stop" | "cut" | "start" };
+export type Via = typeof Via.Type;
+
+const Movable = Schema.Literals(movable);
+
+type Movable = typeof Movable.Type;
+
+const From = Schema.Literals(["client", "agent"]);
+
+export const Act = Schema.Union([
+  Schema.Struct({
+    op: Schema.Literal("step"),
+    entity: Movable,
+    up: Schema.Boolean,
+  }),
+  Schema.Struct({
+    op: Schema.Literal("set"),
+    entity: Movable,
+    value: Schema.Finite,
+  }),
+  Schema.Struct({
+    op: Schema.Literal("notify"),
+    reply: Schema.Literals(["sent", "refused", "garbled"]),
+  }),
+  Schema.Struct({ op: Schema.Literal("long"), from: From }),
+  Schema.Struct({
+    op: Schema.Literal("agent"),
+    doing: Schema.Literals(doings),
+    via: Via,
+    nesting: Schema.Literals(nestings),
+  }),
+  Schema.Struct({ op: Schema.Literal("finish"), running: Schema.Finite }),
+  Schema.Struct({ op: Schema.Literals(["stop", "cut", "start"]) }),
+]);
+
+export type Act = typeof Act.Type;
 
 type Move = Extract<Act, { op: "step" | "set" }>;
 
-interface Call {
-  readonly act: Act;
-  readonly from: "client" | "agent";
-  state: "waiting" | "ok" | "refused" | "failed" | "interrupted" | "died";
-  message: string;
+const callFields = {
+  act: Act,
+  from: From,
+  state: Schema.Literals([
+    "waiting",
+    "ok",
+    "refused",
+    "failed",
+    "interrupted",
+    "died",
+  ]),
+  message: Schema.String,
   /** What an agent's call asked permission for. */
-  resources: ReadonlyArray<string>;
+  resources: Schema.Array(Schema.String),
   /** Whether everything naming it reads could be read. */
-  readable: boolean;
-}
+  readable: Schema.Boolean,
+};
 
-export interface Snapshot {
-  readonly up: boolean;
+// A call as it fills in. A snapshot holds a copy that can't change.
+const Call = Schema.Struct({
+  ...callFields,
+  state: Schema.mutableKey(callFields.state),
+  message: Schema.mutableKey(callFields.message),
+  resources: Schema.mutableKey(callFields.resources),
+  readable: Schema.mutableKey(callFields.readable),
+});
+
+type Call = typeof Call.Type;
+
+const Values = Schema.Record(Movable, Schema.Finite);
+
+export const Snapshot = Schema.Struct({
+  up: Schema.Boolean,
   /** Why the client got no answer while the bridge was up. */
-  readonly clientLost: string | null;
+  clientLost: Schema.NullOr(Schema.String),
   /** Why a new client got no answer from a bridge that had just started. */
-  readonly newClientLost: string | null;
-  readonly running: ReadonlyArray<{
-    readonly id: number;
-    readonly action: string;
-  }>;
-  readonly calls: ReadonlyArray<Readonly<Call> & { readonly asked: number }>;
-  readonly takenDownBy: ReadonlyArray<string>;
-  readonly values: Readonly<Record<Movable, number>>;
+  newClientLost: Schema.NullOr(Schema.String),
+  running: Schema.Array(
+    Schema.Struct({ id: Schema.Finite, action: Schema.String }),
+  ),
+  calls: Schema.Array(Schema.Struct({ ...callFields, asked: Schema.Finite })),
+  takenDownBy: Schema.Array(Schema.String),
+  values: Values,
   /** What the moves add up to in the order sent, once none are waiting. */
-  readonly expected: Readonly<Record<Movable, number>> | null;
-}
+  expected: Schema.NullOr(Values),
+});
+
+export type Snapshot = typeof Snapshot.Type;
 
 const clamp = (value: number) => Math.min(100, Math.max(0, value));
 

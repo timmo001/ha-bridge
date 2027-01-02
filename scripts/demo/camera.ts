@@ -8,10 +8,12 @@ import { attempt, DemoError, waitFor } from "./shared";
 const debugPort = 9222;
 export const framesPerSecond = 60;
 
-interface Picture {
-  readonly time: number;
-  readonly png: Uint8Array;
-}
+const Picture = Schema.Struct({
+  time: Schema.Finite,
+  png: Schema.Uint8Array,
+});
+
+type Picture = typeof Picture.Type;
 
 const Targets = Schema.Array(
   Schema.Struct({
