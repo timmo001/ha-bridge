@@ -77,6 +77,15 @@ conditions:
 - A trigger's `behavior` is `each` (fire for every target entity), `first` (when the first one changes) or `all` (when the last one does). A condition's is `any` or `all`.
 - Before saving, try them on the live home: `ha-bridge condition test '<condition>'` checks a condition now, and `ha-bridge trigger watch '<trigger>'` prints each time a trigger fires. Then check the whole config with `ha-bridge automation config validate -f <file>` (or `script config validate`), which also catches entities and actions that don't exist. Save it with Home Assistant's own `automation__create_automation` or `automation__update_automation` (or the `script__` ones) when you have them, and with `ha-bridge automation config create` or `update` when you don't. Saving a config that takes Home Assistant down (one that restarts or stops it, reboots its host, restores a backup, or installs an update or presses a button that does one of those) goes through ha-bridge, whichever tools there are. ha-bridge's save names that in its permission; Home Assistant's tools have one permission for every config.
 
+## Ask little of it
+
+Home Assistant often runs on small hardware, such as a Raspberry Pi, and large answers cost it time and memory. In [home-assistant/core#188852](https://github.com/home-assistant/core/pull/188852), loading a day of history for 299 entities took 792 ms and 112 MB at its peak on the test machine, and still 654 ms and 46 MB with that change.
+
+- Read only the configs the question needs, not every automation, script or dashboard. Find them with a search first.
+- Ask for the history of the few entities and hours in question.
+- Send one request after another, not many at once.
+- Make several changes to one dashboard in one save, as each save writes the whole dashboard.
+
 ## Explaining what happened
 
 - Start from the automation's own config (`automation__get_config`, or `ha-bridge automation config get <automation>`), which has the exact triggers, offsets and conditions. Don't infer an offset from timings.
@@ -103,7 +112,7 @@ Homes with the Spook integration can offer its tools over MCP (a `spook` Code Mo
 
 Say in the proposal what depends on the change and what the checks found, in a line or two. Spook's tools that save, replace or delete don't stand in for the user's approval: propose the change first, the same as with ha-bridge.
 
-Without Spook, Home Assistant's own `search__get_related` lists the automations, scripts, scenes and groups that use an entity, device, area, floor or label. It skips dashboards, template helpers and automations disabled in the entity registry, so read those yourself. Without either, search the automations, scripts and dashboards yourself. Say what you couldn't check.
+Without Spook, Home Assistant's own `search__get_related` lists the automations, scripts, scenes and groups that use an entity, device, area, floor or label. It skips dashboards, template helpers and automations disabled in the entity registry, so read those yourself. Without either, read the automations, scripts and dashboards likely to use it yourself, one at a time. Say what you couldn't check.
 
 ## Labels, categories and areas
 
@@ -116,10 +125,10 @@ An automation, script, helper or device you add or change isn't finished until i
 Follow the home's own scheme:
 
 - Before picking, list the labels and the categories for the item's kind, and read how a similar item is organised. Reuse what's there. When nothing fits, propose a new label or category and ask before creating it.
-- Put a label on the device when it fits the whole device. Its entities get the device's labels in targets and searches, so don't copy it onto each one. A smart plug on a kettle has `Appliances`, `Energy` and `Drinks` on the device.
-- Label an entity on its own when it belongs somewhere its device doesn't. A computer's System Bridge device is labelled `Desktop`, and its power usage and energy sensors also get `Energy`, so they sit with the home's other electricity sensors without the whole computer counting as energy. The same goes for a power or energy sensor in any large integration whose device is about something else, such as a printer, a server or a TV.
+- Put a label on the device when it fits the whole device. Its entities get the device's labels in targets and searches, so don't copy it onto each one. A smart plug for a lamp has `Lighting` and `Energy` on the device.
+- Label an entity on its own when it belongs somewhere its device doesn't. A printer's device is labelled `Office equipment`, and its power and energy sensors also get `Energy`, so they sit with the home's other electricity sensors without the whole printer counting as energy. The same goes for a power or energy sensor in any large integration whose device is about something else, such as a computer, a server or a TV.
 - Judge by what the entity measures, not its device class alone. A `power` binary sensor says whether something is on, and a phone's battery power or calories burned aren't the home's electricity.
-- Give every automation and script a category, the labels for what it touches and why, and an area when it's about one place. An automation that lights a sign while the desktop is in a call has the area `Desktop`, the category `Computers` and the labels `Work`, `Desktop` and `Notification`; one that restores lights after a reconnect has the area `House`, the category `Lighting` and the labels `HA Health` and `Lighting - Other`.
+- Give every automation and script a category, the labels for what it touches and why, and an area when it's about one place. An automation that turns on the hall light when the front door opens has the area `Hall`, the category `Lighting` and the labels `Lighting` and `Doors`; one that warns about low batteries anywhere has no area, the category `Maintenance` and the labels `Battery` and `Notification`.
 - Helpers get an area and labels like any entity, and a category when the home uses helper categories.
 - When a new device or integration appears, go through its entities: give the device its area and labels, and label the entities that belong elsewhere, such as its power and energy sensors.
 - Show the area, labels and category in the change you put up for approval, alongside the config, and apply them in the same change. Offer to organise other items you find unlabelled rather than relabelling the home unasked.
